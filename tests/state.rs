@@ -556,6 +556,31 @@ fn the_width_picks_the_panes_and_the_sidebar() {
 }
 
 #[test]
+fn a_sidebar_hidden_in_a_wide_window_stays_hidden_after_a_narrower_one() {
+    let mut s = loaded();
+    s.toggle_sidebar();
+    s.resize(700.0);
+    // Opened over the list for one choice; that says nothing about the wide window.
+    s.toggle_sidebar();
+    assert!(s.sidebar_open);
+    s.resize(1100.0);
+    assert!(!s.sidebar_open);
+    s.toggle_sidebar();
+    s.resize(700.0);
+    assert!(!s.sidebar_open);
+    s.resize(1100.0);
+    assert!(s.sidebar_open);
+}
+
+#[test]
+fn a_sidebar_that_goes_away_gives_the_keys_to_the_list() {
+    let mut s = loaded();
+    s.zone = Zone::Sidebar;
+    s.resize(700.0);
+    assert_eq!(s.active_zone(), Zone::List);
+}
+
+#[test]
 fn small_resizes_inside_a_layout_leave_the_sidebar_as_the_user_set_it() {
     let mut s = loaded();
     s.resize(800.0);

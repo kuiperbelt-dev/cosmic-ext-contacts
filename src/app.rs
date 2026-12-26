@@ -16,6 +16,9 @@ use cosmic::widget;
 use cosmic::widget::menu::{self, KeyBind};
 use cosmic::widget::toaster::{Toast, ToastId, Toasts};
 use cosmic::{Application, Element};
+use cosmic_ext_parts::drawer;
+use cosmic_ext_parts::menus::Menus;
+use cosmic_ext_parts::search;
 use eds::Event;
 
 use crate::accounts;
@@ -25,7 +28,6 @@ use crate::edit_app::{EditHost, EditMsg};
 use crate::fl;
 use crate::layers::Top;
 use crate::layout::{self, Divider, Layout, Pane, Zone};
-use crate::menus::Menus;
 use crate::photos::{self, Cache, Loader, Source};
 use crate::probe;
 use crate::settings::{self, Config, NameOrder, SortBy};
@@ -276,8 +278,12 @@ pub struct App {
     pub(crate) menus: Menus,
     /// `keybinds` relabeled for the menus' shortcut text.
     menu_keys: HashMap<KeyBind, MenuAction>,
-    /// What the context drawer shows while it is open.
-    drawer: crate::help::Drawer,
+    /// The drawer that is open.
+    drawer: Option<crate::help::Drawer>,
+    /// The window's width; the panes have less while the drawer is beside them.
+    window_w: f32,
+    /// The search box of a narrow window was asked for.
+    search_open: bool,
     about: cosmic::widget::about::About,
     pub(crate) toasts: Toasts<Message>,
     pub(crate) undo_toasts: UndoToasts,
@@ -706,7 +712,9 @@ impl Application for App {
             keybinds: keybinds(),
             menus,
             menu_keys: crate::help::menu_keys(&keybinds()),
-            drawer: crate::help::Drawer::Settings,
+            drawer: None,
+            window_w: DEFAULT_SIZE.0,
+            search_open: false,
             about: crate::help::about(),
             toasts: Toasts::new(Message::CloseToast),
             undo_toasts: UndoToasts::default(),
@@ -788,13 +796,9 @@ impl Application for App {
     }
 
     fn on_window_resize(&mut self, _id: cosmic::iced::window::Id, width: f32, height: f32) {
-        self.state.resize(width);
+        self.window_w = width;
         self.state.view_h = (height - HEADER_H).max(100.0);
-        self.want_photos();
-    }
-
-    fn on_context_drawer(&mut self) -> Task<Message> {
-        Task::none()
+        self.fit_panes();
     }
 
     /// The close button in the header: the window is not closed first, the process ends with it.
@@ -834,13 +838,6 @@ impl Application for App {
             );
         }
         v
-    }
-
-    fn context_drawer(&self) -> Option<cosmic::app::context_drawer::ContextDrawer<'_, Message>> {
-        if !self.core.window.show_context {
-            return None;
-        }
-        Some(crate::help::drawer(self, self.drawer))
     }
 
     fn subscription(&self) -> Subscription<Message> {
@@ -966,8 +963,11 @@ impl Application for App {
     }
 
     fn view(&self) -> Element<'_, Message> {
-        let content = view::content(self);
-        widget::toaster(&self.toasts, content)
+        drawer::with(
+            widget::toaster(&self.toasts, view::content(self)),
+            self.drawer.map(|d| crate::help::drawer(self, d)),
+            drawer::place(self.window_w, layout::BESIDE_DRAWER_MIN),
+        )
     }
 }
 
@@ -1023,6 +1023,9 @@ impl App {
             }
             Message::FocusSearch => return widget::text_input::focus(self.search_id.clone()),
             Message::SearchClear => {
+                if self.state.query.is_empty() {
+                    self.search_open = false;
+                }
                 let out = self.state.set_query("");
                 self.want_photos();
                 return self.scroll_task(out.scroll);
@@ -1199,7 +1202,7 @@ impl App {
                 self.state.give_up_show();
             }
             Message::CloseToast(id) => self.toasts.remove(id),
-            Message::CloseDrawer => self.core.set_show_context(false),
+            Message::CloseDrawer => self.show_drawer(None),
             Message::SetSort(i) => {
                 let v = if i == 1 { SortBy::Last } else { SortBy::First };
                 self.save(|c, h| {
@@ -1311,13 +1314,14 @@ impl App {
         if probe::enabled() {
             let (sidebar_w, list_w) = self.pane_widths();
             let summary = format!(
-                "{} {} {} sidebar_w={sidebar_w} list_w={list_w} dragging={} accounts_dialog={} top={:?}",
+                "{} {} {} sidebar_w={sidebar_w} list_w={list_w} dragging={} accounts_dialog={} top={:?} search={:?}",
                 self.state.summary(),
                 self.edit_summary(),
                 self.import_summary(),
                 self.divider_drag.is_some(),
                 self.accounts_missing,
-                self.top_layer()
+                self.top_layer(),
+                self.search_form()
             );
             if summary != self.last_summary {
                 probe::mark("state", &summary);
@@ -1326,12 +1330,45 @@ impl App {
         }
     }
 
-    pub(crate) fn set_drawer_shown(&mut self, shown: bool) {
-        self.core.set_show_context(shown);
+    pub(crate) fn drawer_open(&self) -> bool {
+        self.drawer.is_some()
     }
 
-    /// Escape with nothing open: clears the search or goes back a pane.
+    /// Opens or closes the drawer. The panes take what it leaves them.
+    pub(crate) fn show_drawer(&mut self, which: Option<crate::help::Drawer>) {
+        self.drawer = which;
+        self.fit_panes();
+    }
+
+    fn fit_panes(&mut self) {
+        self.state.resize(drawer::content_room(
+            self.window_w,
+            layout::BESIDE_DRAWER_MIN,
+            self.drawer.is_some(),
+        ));
+        self.want_photos();
+    }
+
+    /// Where the search is now. Text in the box keeps it open.
+    pub(crate) fn search_form(&self) -> search::Form {
+        search::form(
+            self.window_w,
+            self.search_open || !self.state.query.is_empty(),
+        )
+    }
+
+    /// The search box is empty and in its place in the header, so Escape in it has nothing more to do.
+    pub(crate) fn search_at_rest(&self) -> bool {
+        self.state.query.is_empty() && matches!(self.search_form(), search::Form::Header(_))
+    }
+
+    /// Escape with nothing open: clears the search, closes its box, or goes back a pane.
     pub(crate) fn escape_window(&mut self) -> Task<Message> {
+        let box_seen = self.search_form() == search::Form::Line && self.state.pane == Pane::List;
+        if box_seen && self.state.query.is_empty() {
+            self.search_open = false;
+            return Task::none();
+        }
         match self.state.escape() {
             Some(out) => {
                 self.want_photos();
@@ -1377,8 +1414,10 @@ impl App {
         };
         match a {
             MenuAction::Find => {
-                if self.state.layout == Layout::Narrow && self.state.pane == Pane::Card {
-                    // The field lives on the list, which has to be drawn before it can take focus.
+                let on_card = self.state.layout == Layout::Narrow && self.state.pane == Pane::Card;
+                if on_card || self.search_form() == search::Form::Button {
+                    // The box of a narrow window heads the list. It has to be drawn before it can take the keyboard.
+                    self.search_open = true;
                     self.state.pane = Pane::List;
                     self.state.zone = Zone::List;
                     return Task::future(async {
@@ -1447,9 +1486,7 @@ impl App {
 
     /// Opens the drawer on `which`, or closes it when it already shows that.
     fn toggle_drawer(&mut self, which: crate::help::Drawer) -> Task<Message> {
-        let show = !(self.core.window.show_context && self.drawer == which);
-        self.drawer = which;
-        self.core.set_show_context(show);
+        self.show_drawer(Some(which).filter(|w| self.drawer != Some(*w)));
         Task::none()
     }
 

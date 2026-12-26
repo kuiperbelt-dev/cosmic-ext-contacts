@@ -5,6 +5,8 @@
 pub const WIDE_MIN: f32 = 960.0;
 /// Width from which the list and card sit side by side.
 pub const MEDIUM_MIN: f32 = 648.0;
+/// The width the panes keep beside an open drawer: the list and the card stay in view.
+pub const BESIDE_DRAWER_MIN: f32 = MEDIUM_MIN;
 
 // ---- pane widths
 

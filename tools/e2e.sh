@@ -152,4 +152,40 @@ keys Down
 expect_state 'view=book-failed' "choosing the book that cannot open says so" 20
 kill "$APP_PID"; wait "$APP_PID" 2> /dev/null || true
 
+# ---- 13. the drawer takes its room beside the list and the card, and gives it back
+LOG=$WORK/app5.log
+app_start "$LOG" -- show system-address-book show-full
+expect_state 'selected=true .*layout=Wide .*sidebar=true' "the card is shown with the sidebar" 30
+chord ctrl comma
+expect_state 'selected=true .*layout=Medium .*sidebar=false .*top=Drawer' "Settings opens beside the list and the card"
+keys Escape
+expect_state 'selected=true .*layout=Wide .*sidebar=true .*top=Window' "Escape closes it and the sidebar is back"
+keys F9
+expect_state 'layout=Wide .*sidebar=false' "F9 hides the sidebar"
+chord ctrl comma
+expect_state 'layout=Medium .*top=Drawer' "Settings opens again"
+keys Escape
+expect_state 'layout=Wide .*sidebar=false .*top=Window' "a hidden sidebar stays hidden"
+kill "$APP_PID"; wait "$APP_PID" 2> /dev/null || true
+
+# ---- 14. a narrow window: the search box opens on request, and the drawer lies over the list
+vdesk stop > /dev/null 2>&1 || true
+vd_start 460x720
+LOG=$WORK/app6.log
+app_start "$LOG" --
+expect_state 'view=rows .*layout=Narrow .*search=Button' "a narrow window shows the magnifier" 30
+chord ctrl f
+expect_state 'search=Line' "Ctrl+F opens the box"
+typed a
+expect_state "query_len=1 .*search=Line" "the box has the keyboard"
+keys Escape
+expect_state 'query_len=0 .*search=Line' "Escape clears the box"
+keys Escape
+expect_state 'query_len=0 .*search=Button' "Escape again closes it"
+chord ctrl comma
+expect_state 'layout=Narrow .*top=Drawer' "Settings opens over the list"
+keys Escape
+expect_state 'layout=Narrow .*top=Window' "Escape closes it"
+kill "$APP_PID"; wait "$APP_PID" 2> /dev/null || true
+
 gsay "e2e passed: $PASS checks"

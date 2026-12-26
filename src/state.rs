@@ -98,6 +98,8 @@ pub struct State {
     pub zone: Zone,
     /// The sidebar overlay (medium, narrow) or the sidebar itself (wide) is open.
     pub sidebar_open: bool,
+    /// Whether the wide layout shows the sidebar. The narrower ones open it for one choice at a time.
+    sidebar_wanted: bool,
     pub config: Config,
     typed: TypeAhead,
     /// Contacts a delete is waiting on: not listed, not selectable.
@@ -134,6 +136,7 @@ impl State {
             pane: Pane::List,
             zone: Zone::List,
             sidebar_open: layout == Layout::Wide,
+            sidebar_wanted: true,
             config,
             typed: TypeAhead::default(),
             hidden: HashSet::new(),
@@ -797,12 +800,16 @@ impl State {
         self.view_h = view_h;
     }
 
+    /// The panes get `width`: the window's, less a drawer beside them.
     pub fn resize(&mut self, width: f32) {
         let was = self.layout;
         self.width = width;
         self.layout = Layout::for_width(width);
         if self.layout != was {
-            self.sidebar_open = self.layout == Layout::Wide;
+            self.sidebar_open = self.layout == Layout::Wide && self.sidebar_wanted;
+            if !self.sidebar_open && self.zone == Zone::Sidebar {
+                self.zone = Zone::List;
+            }
             if self.layout != Layout::Narrow {
                 self.pane = Pane::List;
             }
@@ -814,6 +821,9 @@ impl State {
 
     pub fn toggle_sidebar(&mut self) {
         self.sidebar_open = !self.sidebar_open;
+        if self.layout == Layout::Wide {
+            self.sidebar_wanted = self.sidebar_open;
+        }
         if self.sidebar_open && self.layout != Layout::Wide {
             self.zone = Zone::Sidebar;
         }

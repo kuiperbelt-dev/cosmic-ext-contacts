@@ -1,5 +1,14 @@
 # Contacts changelog
 
+## 0.2.2 (not released yet)
+
+- Settings, keyboard shortcuts and About open beside the list and the card when the window has room.
+- The sidebar looks like those of the COSMIC apps. Enter and Space open the row you are on.
+- In a narrow window the search is a magnifier in the header. Esc clears the search, and Esc again closes it.
+- **Search…** is now in the Edit menu, and **Show sidebar** has a check mark.
+- A sidebar you hid stays hidden when the window gets narrower and wider again.
+- Rows have the corners you chose in the COSMIC settings.
+
 ## 0.2.1 (2026-12-26)
 
 - Keeps running when its log cannot be written.

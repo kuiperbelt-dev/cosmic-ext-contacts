@@ -43,13 +43,14 @@ each. Beside a book:
 The list is in the middle and the card of the selected contact is on the right. Drag the lines between them to change
 their widths; double-click a line to reset it.
 
-In a narrow window there is one pane at a time, with a Back button on the card.
+In a narrow window there is one pane at a time, with a Back button on the card. The search is behind the magnifier in
+the header.
 
 ![A card in a narrow window](images/narrow.png)
 
 ## Finding a contact
 
-Press Ctrl+F and type. The search looks at names, nicknames, companies, email and postal addresses, notes and phone
+Press Ctrl+F, or choose **Search…** in the Edit menu, and type. The search looks at names, nicknames, companies, email and postal addresses, notes and phone
 numbers. Phone numbers match by their digits, however they are written. If you are looking inside one book or group and nothing
 matches, **Search all contacts** widens the search.
 
@@ -199,7 +200,7 @@ Open **View > Settings…** (Ctrl+comma).
 | F6 | Next pane |
 | Tab, Shift+Tab | Next or previous control |
 | F9 | Show or hide the sidebar |
-| Esc | Close the top thing: a list, a dialog, a panel, the form; else clear the search or go back |
+| Esc | Close the top thing: a list, a dialog, a panel, the form; else clear the search, close its box or go back |
 | Ctrl+comma | Settings |
 | Ctrl+W, Ctrl+Q | Close the window, quit |
 

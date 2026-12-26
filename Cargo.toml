@@ -1,6 +1,6 @@
 [package]
 name = "cosmic-ext-contacts"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2024"
 license = "GPL-3.0-or-later"
 description = "Contacts app for the COSMIC desktop"
@@ -16,6 +16,8 @@ eds = { path = "crates/eds" }
 eds-calendar = { path = "vendor/eds-calendar" }
 # The warning bar for such an account, shared the same way.
 account-bar = { path = "vendor/account-bar" }
+# Menus, drawer, sidebar, search box and empty page, the same in every app (vendor/README.md).
+cosmic-ext-parts = { path = "vendor/cosmic-ext-parts" }
 cosmic-keylabel = { path = "crates/cosmic-keylabel" }
 # Software renderer only: the GPU renderer starts later and uses more memory (docs/DESIGN.md).
 libcosmic = { git = "https://github.com/pop-os/libcosmic.git", default-features = false, features = ["winit", "wayland", "tokio", "multi-window", "desktop", "desktop-systemd-scope", "single-instance", "xdg-portal", "about"] }

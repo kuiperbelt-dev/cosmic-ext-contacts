@@ -90,7 +90,7 @@ Default size 1080 × 720, minimum 360 × 480.
 └───────────────┴──────────────────────┴────────────────────────────────┘
 ```
 
-- **Sidebar, 240 px** (`nav_bar`): All contacts, each address book, then groups with counts. A lock marks a
+- **Sidebar, 240 px** (the shared `cosmic-ext-parts`): All contacts, each address book, then groups with counts. A lock marks a
   read-only book, a warning icon one that cannot sync. Dropping contacts on a group adds them to it.
 - **List, 300 px**: one row per card with photo or initials, name, and company. Letter headings,
   type-to-jump, multiple selection. Search covers the selected sidebar item and matches name, nickname,
@@ -105,15 +105,19 @@ Default size 1080 × 720, minimum 360 × 480.
 | 648–959 px | List and card. The sidebar opens over the list from [≡] |
 | Below 648 px | One pane at a time: list, then card with a Back button. The sidebar is an overlay |
 
+Settings, shortcuts and About open in a drawer at the right: beside the panes when at least 648 px stay for them, else
+over them. The panes take what is left, so the same table holds. Below 648 px a magnifier in the header opens the
+search box over the list.
+
 libcosmic's own condensed mode starts below 648 px (nav bar 280 + 8 + content 360, in `core.rs`). The 960 px
 step is the app's.
 
 | State | What the user sees |
 |---|---|
 | Loading | The window at once, with the list filling as batches arrive. "Loading contacts…" only after 300 ms |
-| No contacts | "No contacts yet", with New contact, Import and Add an online account |
+| No contacts | "No contacts", with Accounts… and New contact |
 | No account | Not an error. The built-in book is called "This computer" and works at once |
-| No search results | "No matches in Book club", with a button to search all contacts |
+| No search results | "No results in Book club", with a button to search all contacts |
 | Read-only book | Lock in the sidebar. The card has no Edit, and offers "Copy to another account" |
 | Account needs sign-in | See below |
 | EDS missing or not answering | "Contacts service isn't available", what to install, and Try again |

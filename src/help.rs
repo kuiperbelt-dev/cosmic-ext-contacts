@@ -2,11 +2,11 @@
 
 use std::collections::HashMap;
 
-use cosmic::app::context_drawer::{self, ContextDrawer, context_drawer};
 use cosmic::widget::about::About;
 use cosmic::widget::menu::KeyBind;
 use cosmic::widget::menu::key_bind::Modifier;
 use cosmic::{Element, widget};
+use cosmic_ext_parts::drawer;
 use cosmic_keylabel::{Row, Section};
 
 use crate::actions::Launch;
@@ -46,7 +46,7 @@ fn describe(a: &MenuAction) -> (Group, String) {
         A::CopyVcard => (Contacts, fl!("menu-copy-vcard")),
         A::Export => (Contacts, fl!("menu-export")),
         A::Import => (Contacts, fl!("menu-import")),
-        A::Find => (Moving, fl!("menu-find")),
+        A::Find => (Moving, fl!("menu-search")),
         A::NextPane => (Moving, fl!("menu-next-pane")),
         A::Previous => (Moving, fl!("menu-previous-contact")),
         A::Next => (Moving, fl!("menu-next-contact")),
@@ -116,10 +116,13 @@ fn shortcuts_view<'a>() -> Element<'a, Message> {
             s.rows
                 .into_iter()
                 .fold(widget::settings::section().title(title), |section, r| {
-                    section.add(widget::settings::item(
-                        r.label,
-                        widget::text::body(r.keys.join(", ")),
-                    ))
+                    // The keys keep their width and a long label wraps.
+                    section.add(widget::settings::item_row(vec![
+                        widget::text::body(r.label)
+                            .width(cosmic::iced::Length::Fill)
+                            .into(),
+                        widget::text::body(r.keys.join(", ")).into(),
+                    ]))
                 })
                 .into()
         })
@@ -142,16 +145,14 @@ pub fn about() -> About {
         ])
 }
 
-pub fn drawer(app: &App, which: Drawer) -> ContextDrawer<'_, Message> {
-    let close = Message::CloseDrawer;
+pub fn drawer(app: &App, which: Drawer) -> drawer::Drawer<'_, Message> {
+    let with = |content| drawer::drawer(content, fl!("close"), Message::CloseDrawer);
     match which {
-        Drawer::Settings => context_drawer(view::settings(app), close).title(fl!("settings-title")),
-        Drawer::Shortcuts => context_drawer(shortcuts_view(), close).title(fl!("shortcuts-title")),
-        Drawer::About => context_drawer::about(
-            app.about_ref(),
-            |url| Message::Launch(Launch::Open(url.to_string())),
-            close,
-        ),
+        Drawer::Settings => with(view::settings(app)).title(fl!("settings-title")),
+        Drawer::Shortcuts => with(shortcuts_view()).title(fl!("shortcuts-title")),
+        Drawer::About => with(widget::about(app.about_ref(), |url| {
+            Message::Launch(Launch::Open(url.to_string()))
+        })),
     }
 }
 
@@ -167,7 +168,7 @@ mod tests {
             .flat_map(|s| &s.rows)
             .flat_map(|r| r.keys.iter().map(String::as_str))
             .collect();
-        for k in ["Ctrl+N", "Delete", "F9", "PAGE DOWN", "Ctrl+?", "Esc"] {
+        for k in ["Ctrl+N", "Delete", "F9", "Page Down", "Ctrl+?", "Esc"] {
             assert!(keys.contains(&k), "{k} missing from {keys:?}");
         }
         assert_eq!(keys.iter().filter(|k| **k == "Ctrl+?").count(), 1);

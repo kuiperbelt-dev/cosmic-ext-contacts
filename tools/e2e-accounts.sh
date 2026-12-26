@@ -106,7 +106,7 @@ check "the File menu entry shows the dialog too" state_is 'accounts_dialog=true'
 # Quit in the File menu still ends the app.
 fresh
 click 82 23
-click 92 272
+click 92 237
 for _ in $(seq 50); do app_alive || break; sleep 0.1; done
 check "File, Quit ends the app" bash -c "! kill -0 $APP_PID 2> /dev/null"
 

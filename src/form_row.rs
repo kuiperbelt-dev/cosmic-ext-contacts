@@ -58,7 +58,7 @@ pub fn radio<'a>(label: String, chosen: bool, on: Message) -> Element<'a, Messag
             .push(text::body(label)),
     )
     .padding([sp.space_xxs, sp.space_xs])
-    .class(theme::Button::ListItem([8.0; 4]))
+    .class(crate::view::list_item())
     .on_press(on)
     .into()
 }

@@ -11,8 +11,8 @@ use cosmic::widget::{self, button};
 use crate::app::{App, Message};
 use crate::edit_app::EditMsg;
 use crate::import_app::ImportMsg;
-use crate::named::alone;
 use crate::picture::Msg;
+use cosmic_ext_parts::named::alone;
 
 /// The main button of the dialog that is up.
 pub static DIALOG_PRIMARY: LazyLock<widget::Id> =
@@ -95,7 +95,7 @@ impl App {
                 .session
                 .as_ref()
                 .is_some_and(|s| s.picture.is_some()),
-            drawer: self.core_ref().window.show_context,
+            drawer: self.drawer_open(),
             form: self.ed.session.is_some(),
         }
     }
@@ -119,12 +119,13 @@ impl App {
             Top::Import => self.escape_import(),
             Top::Picture => self.picture_msg(Msg::Cancel),
             Top::Drawer => {
-                self.set_drawer_shown(false);
+                self.show_drawer(None);
                 Task::none()
             }
             Top::Form => self.on_edit(EditMsg::Cancel),
-            Top::Window if !captured => self.escape_window(),
-            Top::Window => Task::none(),
+            // The search box is the only widget here that takes the key. It lets go of the keyboard with it.
+            Top::Window if captured && self.search_at_rest() => Task::none(),
+            Top::Window => self.escape_window(),
         }
     }
 

@@ -5,6 +5,7 @@
 #
 # Files are OUTDIR/<scene>-<width>-<theme>.png. Only made-up people. Needs a release build.
 # Each width and theme runs on its own virtual desktop and private EDS at the same time (WIDTHS and THEMES narrow it).
+# CORNERS=square takes the theme's square corners. SCALE=1.25 draws everything larger in the same window.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ALL_WIDTHS="1080x720 800x640 400x700"
@@ -45,6 +46,15 @@ set_theme() {
     local d=$RIG/config/cosmic/com.system76.CosmicTheme.Mode/v1
     mkdir -p "$d"
     [ "$1" = dark ] && echo -n true > "$d/is_dark" || echo -n false > "$d/is_dark"
+    [ "${CORNERS:-}" = square ] || return 0
+    local r c
+    for c in Dark Light; do
+        d=$RIG/config/cosmic/com.system76.CosmicTheme.$c/v1
+        mkdir -p "$d"
+        r="radius_0: (0.0, 0.0, 0.0, 0.0)"
+        for size in xs s m l xl; do r+=", radius_$size: (2.0, 2.0, 2.0, 2.0)"; done
+        echo -n "($r)" > "$d/corner_radii"
+    done
 }
 
 # scene NAME STATE_REGEX [app args...] -- then the keys to press are read from the function key_NAME if it exists.
@@ -66,10 +76,12 @@ key_search() { chord ctrl f; typed "ва"; }
 key_search_latin() { chord ctrl f; typed "alder"; }
 key_no_matches() { chord ctrl f; typed "zzzzqq"; }
 key_settings() { chord ctrl comma; }
+key_settings_card() { chord ctrl comma; }
 key_edit() { chord ctrl e; sleep 0.5; }
 key_import() { vdesk sh wtype -M ctrl -M shift -k i -m shift -m ctrl > /dev/null; sleep 1; }
 key_shortcuts() { chord ctrl question; }
 key_sidebar() { keys F9; }
+key_search_open() { chord ctrl f; }
 key_read_only() { keys F6; keys F6; keys Down; keys Down; }
 key_locked_book() { keys F6; keys F6; keys Down; }
 key_group() { keys F6; keys F6; for _ in 1 2 3 4 5 6; do keys Down; done; }
@@ -120,7 +132,9 @@ main_rig_scenes() {
     run_scene search_latin 'view=rows rows=.* selected=false'
     run_scene no_matches 'view=rows rows=.* selected=false'
     run_scene settings 'view=rows rows=.* selected=false'
+    run_scene settings_card 'selected=true' show $BOOK show-p00
     run_scene shortcuts 'view=rows rows=.* selected=false'
+    run_scene search_open 'view=rows rows=.* selected=false'
     run_scene sidebar 'view=rows rows=.* selected=false'
     run_scene read_only 'view=rows rows=.* selected=false'
     run_scene locked_book 'view=rows rows=.* selected=false'
@@ -131,7 +145,7 @@ width_theme_loop() { # runs "$@" for this child's width and theme
     local w=${WIDTHS%% *}
     W=${w%%x*}
     THEME=${THEMES%% *}
-    vd_start "$w"
+    vd_start "$w" "${SCALE:-1}"
     set_theme "$THEME"
     "$@"
     vd_stop

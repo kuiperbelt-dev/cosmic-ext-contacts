@@ -24,7 +24,7 @@ NESTED = bool(os.environ.get("NESTED"))
 W, H = 1080, 720
 
 # Positions in the window.
-FILE, VIEW, ABOUT = (82, 23), (170, 23), (220, 383)
+FILE, VIEW, ABOUT = (82, 23), (170, 23), (220, 347)
 BOOK = (80, 223)          # an address book in the sidebar, which has a context menu
 INSIDE = (600, 400)
 OUTSIDE = (700, 560)      # nested only: past the window's corner

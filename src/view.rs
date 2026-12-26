@@ -1,14 +1,13 @@
 //! The widgets: header, sidebar, list, card and settings, built from `App`'s state.
 
-use std::collections::HashMap;
-
 use contacts_core::{ContactId, Heading, Kind};
 use cosmic::iced::advanced::text::{Ellipsize, EllipsizeHeightLimit};
 use cosmic::iced::core::text::Wrapping;
 use cosmic::iced::{Alignment, Length};
-use cosmic::widget::menu::{Item, ItemHeight, ItemWidth, KeyBind};
+use cosmic::widget::menu::{Item, ItemHeight, ItemWidth};
 use cosmic::widget::{self, button, column, container, icon, mouse_area, row, text};
 use cosmic::{Element, theme};
+use cosmic_ext_parts::{empty, search, sidebar};
 use eds::{Status, Unavailable};
 use eds_calendar::sign_in::Lists;
 
@@ -60,26 +59,31 @@ pub fn header_start(app: &App) -> Vec<Element<'_, Message>> {
     let file = vec![
         Item::Button(fl!("menu-new"), None, MenuAction::NewContact),
         Item::Button(fl!("menu-unsaved"), None, MenuAction::Unsaved),
+        Item::Divider,
         Item::Button(fl!("menu-import"), None, MenuAction::Import),
         share(fl!("menu-export"), MenuAction::Export),
         Item::Button(fl!("menu-accounts"), None, MenuAction::Accounts),
         Item::Divider,
-        Item::Button(fl!("menu-close"), None, MenuAction::CloseWindow),
         Item::Button(fl!("menu-quit"), None, MenuAction::Quit),
     ];
     let edit = vec![
-        Item::Button(fl!("menu-edit"), None, MenuAction::Edit),
-        Item::Button(fl!("menu-save"), None, MenuAction::Save),
-        Item::Button(fl!("menu-delete"), None, MenuAction::Delete),
-        share(fl!("menu-copy-vcard"), MenuAction::CopyVcard),
-        Item::Divider,
         Item::Button(fl!("menu-undo"), None, MenuAction::Undo),
         Item::Button(fl!("menu-redo"), None, MenuAction::Redo),
+        Item::Divider,
+        Item::Button(fl!("menu-search"), None, MenuAction::Find),
+        Item::Divider,
+        Item::Button(fl!("menu-edit"), None, MenuAction::Edit),
+        Item::Button(fl!("menu-save"), None, MenuAction::Save),
+        share(fl!("menu-copy-vcard"), MenuAction::CopyVcard),
+        Item::Button(fl!("menu-delete"), None, MenuAction::Delete),
     ];
     let view = vec![
-        Item::Button(fl!("menu-find"), None, MenuAction::Find),
-        Item::Divider,
-        Item::Button(fl!("menu-sidebar"), None, MenuAction::ToggleSidebar),
+        Item::CheckBox(
+            fl!("menu-sidebar"),
+            None,
+            st.sidebar_open,
+            MenuAction::ToggleSidebar,
+        ),
         Item::Button(fl!("menu-next-pane"), None, MenuAction::NextPane),
         Item::Divider,
         Item::Button(fl!("menu-previous-contact"), None, MenuAction::Previous),
@@ -112,28 +116,38 @@ pub fn header_start(app: &App) -> Vec<Element<'_, Message>> {
     v
 }
 
-/// The search field. In the narrow layout the header has no room for it, so it heads the list instead.
-fn search_field(app: &App, width: Length) -> Element<'_, Message> {
-    let input = widget::search_input(fl!("search-placeholder"), app.state.query.as_str())
-        .id(app.search_id.clone())
-        .on_input(Message::Search)
-        .width(width);
-    if app.state.query.is_empty() {
-        input.into()
-    } else {
-        input.on_clear(Message::SearchClear).into()
-    }
+/// The search box in the form the window has room for.
+fn search_box(app: &App, form: search::Form) -> Element<'_, Message> {
+    search::field(
+        form,
+        app.search_id.clone(),
+        fl!("search-placeholder"),
+        app.state.query.as_str(),
+        Message::Search,
+        Message::SearchClear,
+    )
 }
 
-/// The New button at the right of the header.
+/// The right end of the header: the magnifier of a narrow window, and New.
 pub fn header_end(app: &App) -> Vec<Element<'_, Message>> {
     let on = (app.ed.session.is_none()).then_some(Message::Edit(EditMsg::New));
-    vec![
+    let mut v = Vec::with_capacity(2);
+    // It stays while the box is open, so the header keeps its places. Over a card the back button needs the room, or
+    // the menus would find none in the narrowest windows.
+    let narrow = !matches!(app.search_form(), search::Form::Header(_));
+    if narrow && app.state.pane == Pane::List {
+        v.push(search::magnifier(
+            fl!("search-tip"),
+            Message::Menu(MenuAction::Find),
+        ));
+    }
+    v.push(
         button::standard(fl!("new-contact"))
             .leading_icon(icon::from_name("list-add-symbolic").size(16))
             .on_press_maybe(on)
             .into(),
-    ]
+    );
+    v
 }
 
 /// The dialog over the window: the missing accounts tool, an import, or the square on a picture.
@@ -164,12 +178,10 @@ fn accounts_dialog() -> Element<'static, Message> {
 }
 
 pub fn header_center(app: &App) -> Vec<Element<'_, Message>> {
-    let width = match app.state.layout {
-        Layout::Wide => 320.0,
-        Layout::Medium => 260.0,
-        Layout::Narrow => return Vec::new(),
-    };
-    vec![search_field(app, Length::Fixed(width))]
+    match app.search_form() {
+        form @ search::Form::Header(_) => vec![search_box(app, form)],
+        search::Form::Button | search::Form::Line => Vec::new(),
+    }
 }
 
 /// Text on one line, cut with an ellipsis at the end of its width.
@@ -199,8 +211,7 @@ pub fn content(app: &App) -> Element<'_, Message> {
         Length::Fill
     };
     let base = account_bar::slots::beside([
-        (wide && st.sidebar_open)
-            .then(|| framed(app, Zone::Sidebar, Length::Shrink, sidebar(app, sidebar_w))),
+        (wide && st.sidebar_open).then(|| sidebar_pane(app, sidebar_w, false)),
         (wide && st.sidebar_open).then(|| divider(app, Divider::Sidebar)),
         if list {
             Some(framed(
@@ -224,7 +235,11 @@ pub fn content(app: &App) -> Element<'_, Message> {
                 .height(Length::Fill),
         )
         .on_press(Message::ToggleSidebar);
-        layers = layers.push(row::with_capacity(2).push(overlay_sidebar(app)).push(scrim));
+        layers = layers.push(
+            row::with_capacity(2)
+                .push(sidebar_pane(app, layout::SIDEBAR_W, true))
+                .push(scrim),
+        );
     }
     layers.into()
 }
@@ -291,7 +306,10 @@ fn divider(app: &App, which: Divider) -> Element<'_, Message> {
         .height(Length::Fill)
         .class(theme::Container::custom(move |t| {
             let c = t.cosmic();
-            let color = if active {
+            let color = if !active && which == Divider::Sidebar {
+                // The sidebar's panel has an edge of its own.
+                cosmic::iced::Color::TRANSPARENT
+            } else if active {
                 let mut on: cosmic::iced::Color = c.on_bg_color().into();
                 on.a = 0.5;
                 on
@@ -348,175 +366,101 @@ fn framed<'a>(
 /// Width of the focus ring.
 const FOCUS_RING: f32 = 2.0;
 
-fn overlay_sidebar(app: &App) -> Element<'_, Message> {
+/// The room under the sidebar, as wide as the window's own edge.
+const SIDEBAR_FOOT: f32 = 6.0;
+
+/// The sidebar with its focus mark and the room under it.
+fn sidebar_pane(app: &App, width: f32, over: bool) -> Element<'_, Message> {
     container(framed(
         app,
         Zone::Sidebar,
         Length::Shrink,
-        sidebar(app, layout::SIDEBAR_W),
+        sidebar(app, width, over),
     ))
-    .class(theme::Container::Dialog(true))
-    .height(Length::Fill)
+    .padding(cosmic::iced::Padding::ZERO.bottom(SIDEBAR_FOOT))
     .into()
 }
 
 // ---- sidebar
 
-enum Trailing {
-    Count(usize),
-    Lock,
-    Warning(&'static str),
+/// The mark of an address book that is not working.
+fn warning(name: &'static str) -> Element<'static, Message> {
+    account_bar::mark_with(name, 16)
 }
 
-fn sidebar_item<'a>(
-    icon_name: &'static str,
-    label: String,
-    trailing: Trailing,
-    selected: bool,
-    nav: Nav,
-    book_menu: Option<&'a HashMap<KeyBind, MenuAction>>,
-) -> Element<'a, Message> {
-    let sp = theme::spacing();
-    let mut r = row::with_capacity(4)
-        .spacing(sp.space_xs)
-        .align_y(Alignment::Center)
-        .push(icon::from_name(icon_name).size(16))
-        .push(one_line(text::body(label)).width(Length::Fill));
-    r = match trailing {
-        Trailing::Count(n) => r.push(text::caption(n.to_string())),
-        Trailing::Lock => r.push(icon::from_name("changes-prevent-symbolic").size(14)),
-        Trailing::Warning(name) => r.push(account_bar::mark_with(name, 16)),
-    };
-    let item = button::custom(r)
-        .padding([sp.space_xs, sp.space_xs])
-        .width(Length::Fill)
-        .class(theme::Button::ListItem([8.0; 4]))
-        .selected(selected)
-        .on_press(Message::Nav(nav));
-    match book_menu {
-        Some(keybinds) => widget::context_menu(
-            item,
-            Some(widget::menu::items(
-                keybinds,
-                vec![Item::Button(
-                    fl!("menu-accounts"),
-                    None,
-                    MenuAction::Accounts,
-                )],
-            )),
-        )
-        .on_surface_action(Message::Surface)
-        .into(),
-        None => item.into(),
-    }
+/// `row` with the right-click menu of an address book.
+fn with_book_menu<'a>(app: &'a App, row: Element<'a, Message>) -> Element<'a, Message> {
+    let accounts = Item::Button(fl!("menu-accounts"), None, MenuAction::Accounts);
+    widget::context_menu(
+        row,
+        Some(widget::menu::items(app.keybinds_ref(), vec![accounts])),
+    )
+    .on_surface_action(Message::Surface)
+    .into()
 }
 
-fn sidebar(app: &App, width: f32) -> Element<'_, Message> {
+fn sidebar(app: &App, width: f32, over: bool) -> Element<'_, Message> {
     let st = &app.state;
     let sp = theme::spacing();
-    let mut col = column::with_capacity(8).spacing(sp.space_xxxs);
-    col = col.push(sidebar_item(
-        "system-users-symbolic",
-        fl!("nav-all"),
-        Trailing::Count(st.all_count()),
-        st.nav == Nav::All,
-        Nav::All,
-        None,
-    ));
+    let place = |icon: &'static str, name: String, nav: Nav| {
+        sidebar::row(name, Message::Nav(nav.clone()))
+            .icon(icon)
+            .open(st.nav == nav)
+    };
+    let mut rows: Vec<Element<'_, Message>> = vec![
+        place("system-users-symbolic", fl!("nav-all"), Nav::All)
+            .count(st.all_count())
+            .into(),
+    ];
     let books = st.books();
     if !books.is_empty() {
-        col = col.push(section_heading(fl!("nav-books")));
+        rows.push(sidebar::heading(fl!("nav-books")));
     }
     for b in books {
-        let link = st.sign_in_link(&b.book.uid);
-        let trailing = match b.book.status {
-            Status::NeedsSignIn => Trailing::Warning("dialog-warning-symbolic"),
-            Status::Error => Trailing::Warning("dialog-error-symbolic"),
-            Status::Offline => Trailing::Warning("network-offline-symbolic"),
-            _ if !b.book.writable => Trailing::Lock,
-            _ => Trailing::Count(st.book_count(&b.book.uid)),
-        };
-        let icon_name = if b.book.account.is_empty() {
+        let icon = if b.book.account.is_empty() {
             "computer-symbolic"
         } else {
             "folder-remote-symbolic"
         };
-        let nav = Nav::Book(b.book.uid.clone());
-        col = col.push(sidebar_item(
-            icon_name,
-            b.book.name.clone(),
-            trailing,
-            st.nav == nav,
-            nav,
-            Some(app.keybinds_ref()),
-        ));
-        if link {
-            col =
-                col.push(
-                    container(button::link(fl!("sign-in")).on_press(Message::OpenAccounts))
-                        .padding([0, sp.space_xs, sp.space_xxs, sp.space_l]),
-                );
+        let row = place(icon, b.book.name.clone(), Nav::Book(b.book.uid.clone()));
+        let row = match b.book.status {
+            Status::NeedsSignIn => row.trail(warning("dialog-warning-symbolic")),
+            Status::Error => row.trail(warning("dialog-error-symbolic")),
+            Status::Offline => row.trail(warning("network-offline-symbolic")),
+            _ if !b.book.writable => row.lock(),
+            _ => row.count(st.book_count(&b.book.uid)),
+        };
+        rows.push(with_book_menu(app, row.into()));
+        if st.sign_in_link(&b.book.uid) {
+            rows.push(
+                container(button::link(fl!("sign-in")).on_press(Message::OpenAccounts))
+                    .padding([0, sp.space_s, 0, sp.space_s + 16 + sp.space_xxs])
+                    .into(),
+            );
         }
     }
     if !st.groups().is_empty() {
-        col = col.push(section_heading(fl!("nav-groups")));
+        rows.push(sidebar::heading(fl!("nav-groups")));
     }
     for (g, n) in st.groups() {
-        let nav = Nav::Group(g.clone());
-        col = col.push(sidebar_item(
-            "folder-symbolic",
-            g.clone(),
-            Trailing::Count(*n),
-            st.nav == nav,
-            nav,
-            None,
-        ));
+        let row = place("folder-symbolic", g.clone(), Nav::Group(g.clone())).count(*n);
+        rows.push(row.into());
     }
     let unsaved = app.ed.unsaved();
     if unsaved > 0 {
-        col = col.push(section_heading(fl!("nav-unsaved")));
-        col = col.push(
-            button::custom(
-                row::with_capacity(3)
-                    .spacing(sp.space_xs)
-                    .align_y(Alignment::Center)
-                    .push(icon::from_name("edit-symbolic").size(16))
-                    .push(text::body(fl!("nav-unsaved-changes")).width(Length::Fill))
-                    .push(text::caption(unsaved.to_string())),
-            )
-            .padding([sp.space_xxs, sp.space_xs])
-            .width(Length::Fill)
-            .class(theme::Button::ListItem([8.0; 4]))
-            .on_press(Message::Edit(EditMsg::Reopen(None))),
+        rows.push(sidebar::heading(fl!("nav-unsaved")));
+        let reopen = Message::Edit(EditMsg::Reopen(None));
+        rows.push(
+            sidebar::row(fl!("nav-unsaved-changes"), reopen)
+                .icon("edit-symbolic")
+                .count(unsaved)
+                .into(),
         );
     }
-    let accounts = button::custom(
-        row::with_capacity(2)
-            .spacing(sp.space_xs)
-            .align_y(Alignment::Center)
-            .push(icon::from_name("avatar-default-symbolic").size(16))
-            .push(one_line(text::body(fl!("menu-accounts"))).width(Length::Fill)),
-    )
-    .padding([sp.space_xs, sp.space_xs])
-    .width(Length::Fill)
-    .class(theme::Button::ListItem([8.0; 4]))
-    .on_press(Message::OpenAccounts);
-    let body = column::with_capacity(3)
-        .push(widget::scrollable(col.padding([0, sp.space_xxs, 0, 0])).height(Length::Fill))
-        .push(widget::divider::horizontal::default())
-        .push(container(accounts).padding([sp.space_xxs, sp.space_xxs, 0, 0]));
-    container(body)
-        .width(Length::Fixed(width))
-        .height(Length::Fill)
-        .padding([sp.space_xxs, 0, sp.space_xxs, sp.space_xxs])
-        .into()
-}
-
-fn section_heading<'a>(label: String) -> Element<'a, Message> {
-    let sp = theme::spacing();
-    container(text::caption_heading(label))
-        .padding([sp.space_s, sp.space_xs, sp.space_xxs, sp.space_xs])
-        .into()
+    let accounts = sidebar::row(fl!("menu-accounts"), Message::OpenAccounts)
+        .icon("avatar-default-symbolic")
+        .into();
+    sidebar::panel(rows, Some(accounts), Length::Fixed(width), over)
 }
 
 // ---- list
@@ -544,7 +488,9 @@ fn banners(app: &App) -> [Option<Element<'_, Message>>; 2] {
 /// What fills the list when there are no rows to show; `None` when there are rows.
 fn message(app: &App) -> Option<Element<'static, Message>> {
     let st = &app.state;
-    Some(match st.list_view() {
+    let new = || (fl!("menu-new"), Message::Menu(MenuAction::NewContact));
+    let retry = || (fl!("try-again"), Message::Retry);
+    let page = match st.list_view() {
         ListView::Rows => return None,
         ListView::Loading => {
             let label = if app.loading_label() {
@@ -552,75 +498,54 @@ fn message(app: &App) -> Option<Element<'static, Message>> {
             } else {
                 String::new()
             };
-            placeholder("system-users-symbolic", label, String::new(), None)
+            empty::page("system-users-symbolic", label)
         }
-        ListView::Unavailable(u) => placeholder(
-            "dialog-warning-symbolic",
-            fl!("unavailable-title"),
-            unavailable_text(u),
-            Some((fl!("try-again"), Message::Retry)),
-        ),
+        ListView::Unavailable(u) => {
+            empty::page("dialog-warning-symbolic", fl!("unavailable-title"))
+                .line(unavailable_text(u))
+                .buttons([retry()])
+        }
         ListView::NoContacts => {
-            let mut actions = Vec::new();
-            if app.accounts_installed() {
-                actions.push((fl!("menu-accounts"), Message::OpenAccounts));
-            }
-            if !app.writable_books().1.is_empty() {
-                actions.push((fl!("menu-new"), Message::Menu(MenuAction::NewContact)));
-                actions.push((fl!("menu-import"), Message::Menu(MenuAction::Import)));
-            }
-            placeholder(
-                "system-users-symbolic",
-                fl!("empty-title"),
-                fl!("empty-body"),
-                actions,
-            )
+            let accounts = app
+                .accounts_installed()
+                .then(|| (fl!("menu-accounts"), Message::OpenAccounts));
+            let new = (!app.writable_books().1.is_empty()).then(new);
+            empty::page("system-users-symbolic", fl!("empty-title"))
+                .buttons(accounts.into_iter().chain(new))
         }
-        ListView::EmptyScope if !st.sign_in_books().is_empty() => placeholder(
-            "dialog-warning-symbolic",
-            fl!("empty-sign-in"),
-            fl!("empty-sign-in-body"),
-            Some((fl!("sign-in"), Message::OpenAccounts)).filter(|_| app.accounts_installed()),
-        ),
-        ListView::EmptyScope => placeholder(
-            "system-users-symbolic",
-            fl!("empty-scope"),
-            String::new(),
+        ListView::EmptyScope if !st.sign_in_books().is_empty() => {
+            let sign_in = app
+                .accounts_installed()
+                .then(|| (fl!("sign-in"), Message::OpenAccounts));
+            empty::page("dialog-warning-symbolic", fl!("empty-sign-in")).buttons(sign_in)
+        }
+        ListView::EmptyScope => {
             // A new contact lands here only when this is a book that takes one.
-            match &st.nav {
-                Nav::Book(uid) if app.writable_books().1.contains(uid) => {
-                    Some((fl!("menu-new"), Message::Menu(MenuAction::NewContact)))
-                }
-                _ => None,
-            },
-        ),
-        ListView::BookFailed => placeholder(
+            let takes = matches!(&st.nav, Nav::Book(uid) if app.writable_books().1.contains(uid));
+            empty::page("system-users-symbolic", fl!("empty-scope")).buttons(takes.then(new))
+        }
+        ListView::BookFailed => empty::page(
             "dialog-error-symbolic",
             fl!("book-failed", books = failed_names(st)),
-            fl!("book-failed-body"),
-            Some((fl!("try-again"), Message::Retry)),
-        ),
+        )
+        .line(fl!("book-failed-body"))
+        .buttons([retry()]),
         ListView::NoMatches => match st.scope_name() {
-            Some(scope) => placeholder(
+            Some(scope) => empty::page(
                 "system-search-symbolic",
-                fl!("no-matches-in", scope = scope),
-                String::new(),
-                Some((fl!("search-all"), Message::SearchEverywhere)),
-            ),
-            None => placeholder(
-                "system-search-symbolic",
-                fl!("no-matches"),
-                String::new(),
-                None,
-            ),
+                fl!("no-results-in", scope = scope),
+            )
+            .buttons([(fl!("search-all"), Message::SearchEverywhere)]),
+            None => empty::page("system-search-symbolic", fl!("no-results")),
         },
-    })
+    };
+    Some(page.view())
 }
 
 fn list_pane(app: &App, width: Length) -> Element<'_, Message> {
-    let st = &app.state;
     let sp = theme::spacing();
-    let search = (st.layout == Layout::Narrow).then(|| search_field(app, Length::Fill));
+    let form = app.search_form();
+    let search = (form == search::Form::Line).then(|| search_box(app, form));
     let [failed, service] = banners(app);
     account_bar::slots::under(
         [search, failed, service],
@@ -709,34 +634,6 @@ pub(crate) fn banner_with(
         .into()
 }
 
-fn placeholder(
-    icon_name: &'static str,
-    title: String,
-    body: String,
-    actions: impl IntoIterator<Item = (String, Message)>,
-) -> Element<'static, Message> {
-    let sp = theme::spacing();
-    let mut col = column::with_capacity(6)
-        .spacing(sp.space_s)
-        .align_x(Alignment::Center)
-        .max_width(280)
-        .push(icon::from_name(icon_name).size(48));
-    if !title.is_empty() {
-        col = col.push(text::title4(title).align_x(Alignment::Center));
-    }
-    if !body.is_empty() {
-        col = col.push(text::body(body).align_x(Alignment::Center));
-    }
-    for (label, msg) in actions {
-        col = col.push(button::standard(label).on_press(msg));
-    }
-    container(col)
-        .center_x(Length::Fill)
-        .center_y(Length::Fill)
-        .padding(sp.space_s)
-        .into()
-}
-
 fn rows(app: &App) -> Element<'_, Message> {
     let st = &app.state;
     let sp = theme::spacing();
@@ -809,10 +706,15 @@ fn muted(t: &cosmic::Theme) -> cosmic::iced::widget::text::Style {
     }
 }
 
+/// The theme's list item, with the theme's corners.
+pub(crate) fn list_item() -> theme::Button {
+    theme::Button::ListItem(theme::active().cosmic().radius_s())
+}
+
 /// The look of a list row's button: the theme's list item, with an accent tint when selected.
 fn row_button(selected: bool) -> theme::Button {
     use cosmic::widget::button::{Catalog, Style};
-    let base = || theme::Button::ListItem([8.0; 4]);
+    let base = list_item;
     let tint = move |t: &cosmic::Theme, mut s: Style| {
         if selected {
             // The accent over the list, as strong as the theme's own translucent overlays.
@@ -1076,7 +978,7 @@ fn card_pane(app: &App) -> Element<'_, Message> {
         } else {
             fl!("card-none")
         };
-        return container(text::body(msg)).center(Length::Fill).into();
+        return empty::page("system-users-symbolic", msg).view();
     };
     let id = st.selected().cloned().expect("a card has a selection");
     let mut col = column::with_capacity(12)

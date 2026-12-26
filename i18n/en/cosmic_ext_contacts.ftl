@@ -23,7 +23,7 @@ menu-close = Close window
 menu-accounts = Accounts…
 close = Close
 menu-quit = Quit
-menu-find = Find
+menu-search = Search…
 menu-sidebar = Show sidebar
 menu-next-pane = Next pane
 menu-page-up = Scroll the card up
@@ -50,6 +50,7 @@ shortcuts-type-key = Letters, in the list
 shortcuts-enter-key = Enter, on the card
 
 search-placeholder = Search contacts
+search-tip = Search (Ctrl+F)
 back = Back
 toggle-sidebar = Show or hide the sidebar
 
@@ -62,11 +63,10 @@ nav-offline = Not connected
 nav-error = Could not be opened
 
 loading = Loading contacts…
-empty-title = No contacts yet
-empty-body = Add an online account or create a contact.
+empty-title = No contacts
 empty-scope = Nothing here yet
-no-matches = No matches
-no-matches-in = No matches in { $scope }
+no-results = No results
+no-results-in = No results in { $scope }
 search-all = Search all contacts
 open-failed = Could not open that link.
 accounts-missing-title = Online Accounts isn't installed
@@ -89,7 +89,6 @@ account-contacts-saved = Showing saved contacts.
 account-contacts-missing = Contacts are not available.
 account-edit-waits = Changes can’t be saved until you sign in.
 empty-sign-in = Sign in to see these contacts
-empty-sign-in-body = Sign in to this account again to see its contacts.
 
 subtitle-list = Mailing list
 subtitle-group = Group

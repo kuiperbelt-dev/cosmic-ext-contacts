@@ -68,6 +68,16 @@
   </provides>
 
   <releases>
+    <release version="0.2.2" date="2026-12-26">
+      <description>
+        <ul>
+          <li>Settings, keyboard shortcuts and About open beside the list and the card when there is room</li>
+          <li>The sidebar looks like those of the COSMIC apps</li>
+          <li>In a narrow window the search is a magnifier in the header</li>
+          <li>Search… is in the Edit menu</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.1" date="2026-12-26">
       <description>
         <ul>

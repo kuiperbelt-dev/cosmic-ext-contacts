@@ -60,8 +60,13 @@ pub fn text(bind: &KeyBind) -> String {
         shown.key = Key::Character("?".into());
         shown.modifiers.retain(|m| *m != Modifier::Shift);
     }
-    // `KeyBind` prints a character key in capitals, and Esc is not written so.
-    shown.to_string().replace(" + ", "+").replace("ESC", "Esc")
+    // `KeyBind` prints a character key in capitals, and these are not written so.
+    shown
+        .to_string()
+        .replace(" + ", "+")
+        .replace("ESC", "Esc")
+        .replace("PAGE UP", "Page Up")
+        .replace("PAGE DOWN", "Page Down")
 }
 
 /// The bindings that open the shortcuts view. Which of them a press matches depends on whether the toolkit reports
@@ -144,8 +149,8 @@ mod tests {
         assert_eq!(shown(Named::ArrowDown), "↓");
         assert_eq!(shown(Named::ArrowLeft), "←");
         assert_eq!(shown(Named::ArrowRight), "→");
-        assert_eq!(shown(Named::PageUp), "PAGE UP");
-        assert_eq!(shown(Named::PageDown), "PAGE DOWN");
+        assert_eq!(shown(Named::PageUp), "Page Up");
+        assert_eq!(shown(Named::PageDown), "Page Down");
         assert_eq!(shown(Named::Escape), "Esc");
         assert_eq!(shown(Named::PrintScreen), "PRINT SCREEN");
         assert_eq!(shown(Named::ContextMenu), "MENU");

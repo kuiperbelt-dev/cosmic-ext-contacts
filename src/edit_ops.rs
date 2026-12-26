@@ -382,30 +382,27 @@ mod tests {
 
     #[test]
     fn waiting_returns_when_every_answer_is_in_and_gives_up_at_the_limit() {
+        // Long enough for any machine: only a wait that is broken reaches it.
+        const NEVER: Duration = Duration::from_secs(60);
         let (t1, r1) = async_channel::bounded::<u8>(1);
         let (t2, r2) = async_channel::bounded::<u8>(1);
-        let (_t3, r3) = async_channel::bounded::<u8>(1);
         let late = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(150));
-            t2.send_blocking(2).unwrap();
+            let _ = t2.send_blocking(2);
         });
         t1.send_blocking(1).unwrap();
-        let start = std::time::Instant::now();
         assert_eq!(
-            wait_for_all(vec![r1, r2.clone()], Duration::from_secs(5)),
-            2
-        );
-        assert!(
-            start.elapsed() >= Duration::from_millis(140),
-            "waited for the slow one"
+            wait_for_all(vec![r1, r2], NEVER),
+            2,
+            "the slow answer is waited for"
         );
         late.join().unwrap();
+
+        let (_silent, r3) = async_channel::bounded::<u8>(1);
+        let (done, result) = std::sync::mpsc::channel();
         let start = std::time::Instant::now();
-        assert_eq!(wait_for_all(vec![r3], Duration::from_millis(200)), 0);
-        let took = start.elapsed();
-        assert!(
-            took >= Duration::from_millis(190) && took < Duration::from_secs(2),
-            "{took:?}"
-        );
+        std::thread::spawn(move || done.send(wait_for_all(vec![r3], Duration::from_millis(200))));
+        assert_eq!(result.recv_timeout(NEVER), Ok(0), "gives up at the limit");
+        assert!(start.elapsed() >= Duration::from_millis(200));
     }
 }

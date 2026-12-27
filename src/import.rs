@@ -449,11 +449,14 @@ struct Person {
     picture: Option<Vec<u8>>,
 }
 
+/// Reads a card's picture, only when one has to be compared.
+type Picture<'a> = &'a dyn Fn() -> Option<Vec<u8>>;
+
 /// People by name.
-struct People<'a>(HashMap<String, Vec<(Facts, &'a dyn Fn() -> Option<Vec<u8>>)>>);
+struct People<'a>(HashMap<String, Vec<(Facts, Picture<'a>)>>);
 
 impl<'a> People<'a> {
-    fn add(&mut self, facts: Facts, picture: &'a dyn Fn() -> Option<Vec<u8>>) {
+    fn add(&mut self, facts: Facts, picture: Picture<'a>) {
         self.0
             .entry(facts.name.clone())
             .or_default()

@@ -176,7 +176,10 @@ fn a_task_list_is_created_renamed_recolored_and_removed() {
     assert!(!removable.contains("system-task-list"));
     let sources = c.sources().unwrap();
     let built_in = sources.iter().find(|s| s.uid == "system-task-list");
-    assert!(c.remove_task_list(built_in.expect("the built-in list")).is_err());
+    assert!(
+        c.remove_task_list(built_in.expect("the built-in list"))
+            .is_err()
+    );
 
     c.remove_task_list(&again).unwrap();
     assert!(c.sources().unwrap().iter().all(|s| s.uid != uid));

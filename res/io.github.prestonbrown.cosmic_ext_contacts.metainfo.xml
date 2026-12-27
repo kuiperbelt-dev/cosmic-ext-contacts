@@ -75,6 +75,7 @@
           <li>The sidebar looks like those of the COSMIC apps</li>
           <li>In a narrow window the search is a magnifier in the header</li>
           <li>Search… is in the Edit menu</li>
+          <li>About has a link to send feedback</li>
         </ul>
       </description>
     </release>

@@ -7,6 +7,7 @@ use cosmic::widget::menu::KeyBind;
 use cosmic::widget::menu::key_bind::Modifier;
 use cosmic::{Element, widget};
 use cosmic_ext_parts::drawer;
+use cosmic_ext_parts::feedback::feedback_link;
 use cosmic_keylabel::{Row, Section};
 
 use crate::actions::Launch;
@@ -141,7 +142,10 @@ pub fn about() -> About {
         .license_url("https://spdx.org/licenses/GPL-3.0-or-later.html")
         .links([
             (fl!("repository"), REPOSITORY.to_string()),
-            (fl!("support"), format!("{REPOSITORY}/issues")),
+            (
+                fl!("send-feedback"),
+                feedback_link("contacts", env!("CARGO_PKG_VERSION")),
+            ),
         ])
 }
 

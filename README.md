@@ -32,7 +32,8 @@ sudo apt install ./cosmic-ext-contacts_0.2.1_amd64.deb
 
 Version 0.1.0 only reads contacts. To install from source, see [Building](#building), then run `sudo just install`.
 
-It needs `evolution-data-server`. `gnome-online-accounts-gtk` adds online accounts, and `xdg-utils` opens links.
+It needs `evolution-data-server`, and `gnome-online-accounts-gtk` for online accounts; the package installs both.
+`xdg-utils` opens links.
 
 ## Keys
 

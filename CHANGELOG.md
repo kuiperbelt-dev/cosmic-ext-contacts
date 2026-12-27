@@ -41,6 +41,7 @@
 - The empty page says how to get contacts in, with **Accounts…** and **Import…**.
 - A right click on a contact offers Edit, Email, Copy as vCard, Export and Delete. **Email** is also in the Edit menu.
 - **Unsaved changes** no longer counts the contact you are editing.
+- **Email** has an envelope icon and **Message** a speech bubble.
 
 ## 0.2.1 (2026-12-26)
 

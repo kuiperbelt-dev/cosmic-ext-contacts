@@ -1139,9 +1139,9 @@ fn card_pane(app: &App) -> Element<'_, Message> {
     let mut actions = row::with_capacity(view.actions.len()).spacing(sp.space_s);
     for (kind, launch) in &view.actions {
         let (label, icon_name) = match kind {
-            ActionKind::Mail => (fl!("action-mail"), "mail-send-symbolic"),
+            ActionKind::Mail => (fl!("action-mail"), "mail-message-new-symbolic"),
             ActionKind::Call => (fl!("action-call"), "call-start-symbolic"),
-            ActionKind::Message => (fl!("action-message"), "mail-message-new-symbolic"),
+            ActionKind::Message => (fl!("action-message"), MESSAGE_ICON),
             ActionKind::Map => (fl!("action-map"), "mark-location-symbolic"),
             ActionKind::Web => (fl!("action-web"), "web-browser-symbolic"),
         };
@@ -1270,7 +1270,7 @@ fn asking_button<'a>(
     let sp = theme::spacing();
     let id = crate::edit_app::MenuId::Action(kind);
     let open = app.ed.menu == Some(id);
-    let toggle = button::icon(icon::from_name(icon_name.to_string()).size(20))
+    let toggle = button::icon(action_icon(icon_name))
         .padding(10)
         .class(theme::Button::Standard)
         .tooltip(label)
@@ -1297,13 +1297,29 @@ fn asking_button<'a>(
     p.into()
 }
 
+/// The icon sets of the desktop have no speech bubble, so the app brings one.
+const MESSAGE_ICON: &str = "message-symbolic";
+
+/// The system icon `name`, or the app's own of that name.
+fn action_icon(name: &str) -> icon::Handle {
+    match name {
+        MESSAGE_ICON => {
+            let svg = include_bytes!("../resources/icons/ui/message-symbolic.svg");
+            let mut handle = icon::from_svg_bytes(svg.as_slice());
+            handle.symbolic = true;
+            handle
+        }
+        _ => icon::from_name(name.to_string()).size(20).handle(),
+    }
+}
+
 /// A round icon button with a tooltip.
 fn round_button<'a>(
     icon_name: &str,
     label: String,
     launch: crate::actions::Launch,
 ) -> Element<'a, Message> {
-    button::icon(icon::from_name(icon_name.to_string()).size(20))
+    button::icon(action_icon(icon_name))
         .padding(10)
         .class(theme::Button::Standard)
         .tooltip(label)
@@ -1318,7 +1334,7 @@ fn action_of(f: &Field) -> Option<(&'static str, String)> {
     }
     match f.kind {
         FieldKind::Phone => Some(("call-start-symbolic", fl!("action-call"))),
-        FieldKind::Email => Some(("mail-send-symbolic", fl!("action-mail"))),
+        FieldKind::Email => Some(("mail-message-new-symbolic", fl!("action-mail"))),
         FieldKind::Address => Some(("mark-location-symbolic", fl!("action-map"))),
         FieldKind::Url | FieldKind::Social => Some(("web-browser-symbolic", fl!("action-web"))),
         _ => None,

@@ -461,7 +461,7 @@ pub fn build(entry: &Entry, ctx: &Ctx) -> CardView {
     };
 
     // A member the card names only by UID (an Apple group) is shown with the name and address of that contact.
-    let members = c
+    let members: Vec<Member> = c
         .members
         .iter()
         .map(|m| {
@@ -488,6 +488,14 @@ pub fn build(entry: &Entry, ctx: &Ctx) -> CardView {
         // A member that names nobody known has nothing to show.
         .filter(|m| !(m.name.is_empty() && m.email.is_empty()))
         .collect();
+    // A list is written to as a whole.
+    if matches!(c.kind, Kind::MailingList | Kind::AppleGroup)
+        && let Some(all) = actions::mail_all(members.iter().map(|m| m.email.as_str()))
+    {
+        buttons.retain(|(kind, _)| *kind != ActionKind::Mail);
+        buttons.insert(0, (ActionKind::Mail, all));
+        choices.retain(|(kind, _)| *kind != ActionKind::Mail);
+    }
 
     CardView {
         name: cap(&names::display_name(c, ctx.name_order), NAME_LIMIT),
@@ -558,6 +566,22 @@ mod tests {
         EMAIL;TYPE=WORK:ann@example.test\r\n\
         ADR;TYPE=HOME:;;1 Main St;Sampletown;;12345;\r\n\
         URL:example.test\r\nBDAY:19800402\r\nNOTE:Likes tea.\r\nCATEGORIES:Book club\r\n";
+
+    #[test]
+    fn a_list_is_written_to_as_a_whole() {
+        let list = "FN:Readers\r\nX-EVOLUTION-LIST:TRUE\r\n\
+                    EMAIL:Ann <ann@example.test>\r\nEMAIL:Bea <bea@example.test>\r\n";
+        let d = dir(&[("b", "l", list)]);
+        let v = view(&d, "b", "l", ALL);
+        assert_eq!(
+            v.actions.first(),
+            Some(&(
+                ActionKind::Mail,
+                Launch::Open("mailto:ann@example.test,bea@example.test".into())
+            ))
+        );
+        assert!(v.choices.is_empty());
+    }
 
     #[test]
     fn an_email_and_an_address_say_which_they_are() {

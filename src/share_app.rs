@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use contacts_core::Contact;
+use contacts_core::{Contact, Kind};
 use cosmic::app::Task;
 use cosmic::widget::toaster::Toast;
 
@@ -37,7 +37,14 @@ impl App {
         let Some(e) = self.state.selected_entry() else {
             return Task::none();
         };
-        let emails = &e.contact().emails;
+        let c = e.contact();
+        let emails = &c.emails;
+        if matches!(c.kind, Kind::MailingList | Kind::AppleGroup) {
+            return match actions::mail_all(emails.iter().map(|m| m.value.as_str())) {
+                Some(launch) => self.launch(launch),
+                None => Task::none(),
+            };
+        }
         if emails.len() > 1 && !emails.iter().any(|m| m.preferred) {
             self.state.pane = Pane::Card;
             self.ed.menu = Some(MenuId::Action(ActionKind::Mail));

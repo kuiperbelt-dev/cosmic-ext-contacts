@@ -73,6 +73,17 @@ pub fn mail(address: &str) -> Option<Launch> {
     Some(Launch::Open(out))
 }
 
+/// One message to all of `addresses`, leaving out those that cannot be written to.
+pub fn mail_all<'a>(addresses: impl Iterator<Item = &'a str>) -> Option<Launch> {
+    let all: Vec<String> = addresses
+        .filter_map(|a| match mail(a) {
+            Some(Launch::Open(uri)) => uri.strip_prefix("mailto:").map(str::to_string),
+            _ => None,
+        })
+        .collect();
+    (!all.is_empty()).then(|| Launch::Open(format!("mailto:{}", all.join(","))))
+}
+
 /// Characters that may sit between the digits of a phone number.
 fn is_phone_separator(c: char) -> bool {
     matches!(

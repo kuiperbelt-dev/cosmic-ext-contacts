@@ -245,6 +245,11 @@ pub fn can_edit(book_writable: Option<bool>, kind: Kind) -> bool {
     book_writable == Some(true) && !matches!(kind, Kind::MailingList | Kind::AppleGroup)
 }
 
+/// Whether a card can be deleted: a list cannot be edited here, and can still be thrown out.
+pub fn can_delete(book_writable: Option<bool>) -> bool {
+    book_writable == Some(true)
+}
+
 /// A book as far as choosing where a new contact goes is concerned.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Target {

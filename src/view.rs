@@ -84,6 +84,10 @@ pub fn header_start(app: &App) -> Vec<Element<'_, Message>> {
     let idle = app.ed.session.is_none();
     // Copy and Export share the saved card, so they need a selected contact.
     let has_card = st.selected_entry().is_some();
+    let can_throw_out = idle
+        && st.selected_entry().is_some_and(|e| {
+            crate::decide::can_delete(st.book(&e.id().book).map(|b| b.book.writable))
+        });
     let has_email = st
         .selected_entry()
         .is_some_and(|e| !e.contact().emails.is_empty());
@@ -120,7 +124,7 @@ pub fn header_start(app: &App) -> Vec<Element<'_, Message>> {
         when(can_save, fl!("menu-save"), MenuAction::Save),
         when(has_email, fl!("menu-email"), MenuAction::Email),
         when(has_card, fl!("menu-copy-vcard"), MenuAction::CopyVcard),
-        when(can_change, fl!("menu-delete"), MenuAction::Delete),
+        when(can_throw_out, fl!("menu-delete"), MenuAction::Delete),
     ];
     let view = vec![
         Item::CheckBox(
@@ -933,6 +937,7 @@ fn with_row_menu<'a>(app: &'a App, list: Element<'a, Message>) -> Element<'a, Me
     let items = app.state.selected_entry().map(|e| {
         let writable = app.state.book(&e.id().book).map(|b| b.book.writable);
         let can_change = crate::decide::can_edit(writable, e.contact().kind);
+        let can_delete = crate::decide::can_delete(writable);
         let item = |can: bool, label: String, action: MenuAction| {
             if can {
                 Item::Button(label, None, action)
@@ -952,7 +957,7 @@ fn with_row_menu<'a>(app: &'a App, list: Element<'a, Message>) -> Element<'a, Me
                 item(true, fl!("menu-copy-vcard"), MenuAction::CopyVcard),
                 item(true, fl!("menu-export"), MenuAction::Export),
                 Item::Divider,
-                item(can_change, fl!("menu-delete"), MenuAction::Delete),
+                item(can_delete, fl!("menu-delete"), MenuAction::Delete),
             ],
         )
     });
@@ -1128,6 +1133,8 @@ fn card_pane(app: &App) -> Element<'_, Message> {
                 .on_press(Message::Edit(EditMsg::Begin))
                 .into(),
         );
+    }
+    if !view.read_only {
         buttons.push(
             button::standard(fl!("delete-button"))
                 .leading_icon(icon::from_name("edit-delete-symbolic").size(16))
@@ -1213,10 +1220,14 @@ fn card_pane(app: &App) -> Element<'_, Message> {
             let r = column::with_capacity(2).push(text::body(label)).push_maybe(
                 (!m.name.is_empty() && !m.email.is_empty()).then(|| text::caption(m.email.clone())),
             );
-            let b: Element<'_, Message> = match &m.open {
-                Some(id) => button::custom(r)
+            let press = match &m.open {
+                Some(id) => Some(Message::Show(id.clone())),
+                None => crate::actions::mail(&m.email).map(Message::Launch),
+            };
+            let b: Element<'_, Message> = match press {
+                Some(press) => button::custom(r)
                     .class(theme::Button::Text)
-                    .on_press(Message::Show(id.clone()))
+                    .on_press(press)
                     .into(),
                 None => r.into(),
             };

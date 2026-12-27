@@ -7,7 +7,7 @@ use cosmic::app::Task;
 use eds::{DeleteOutcome, SaveOutcome, TakenBack};
 
 use crate::app::{App, Message};
-use crate::decide::{AfterDelete, DELETE_WAIT, Why, after_delete, can_edit, delete_refused};
+use crate::decide::{AfterDelete, DELETE_WAIT, Why, after_delete, can_delete, delete_refused};
 use crate::edit_app::{
     EditMsg, HistoryJob, Key, Seen, Step, await_save, key_of, matcher_for, read_link,
 };
@@ -44,7 +44,7 @@ impl App {
         };
         let id = e.id().clone();
         let writable = self.state.book(&id.book).map(|b| b.book.writable);
-        if !can_edit(writable, e.contact().kind) {
+        if !can_delete(writable) {
             return Task::none();
         }
         let name = crate::names::display_name(e.contact(), self.state.config.name_order);

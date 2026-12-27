@@ -23,7 +23,7 @@
 - **Undo** and **Redo** keep a new contact's picture, and their messages say what they did. A contact that cannot
   be brought back is kept as a draft.
 - The address book on this computer is called **This computer**. New contacts and imports go to your online
-  account's book unless you chose otherwise, and the last book chosen in the form is remembered.
+  account's book unless you chose otherwise, and the book you chose for a saved contact is remembered.
 - Importing a file again no longer doubles your contacts: a contact that adds nothing to one already there, or to
   another in the file, is left out. The message after an import has **Undo**, which removes what it added and puts back
   what it replaced. Contacts changed since the import are kept as they are, and the message says how many. An **Undo** cut off by closing the window is finished at the next start.

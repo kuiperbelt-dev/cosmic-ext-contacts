@@ -485,6 +485,9 @@ impl App {
         } else {
             creatable_text(&card, None)
         };
+        // The next new contact and import go where a book picked in the form sent this one.
+        let picked =
+            (s.is_new && self.ed.picked_book.as_ref() == Some(&s.book)).then(|| s.book.clone());
         let save = eds::Save {
             book: s.book.clone(),
             original,
@@ -492,6 +495,9 @@ impl App {
             matcher: matcher_for(edit),
         };
         let rx = self.eds.save(save);
+        if let Some(book) = picked {
+            self.set_default_book(book);
+        }
         await_save(rx, move |o| Message::Edit(EditMsg::Saved(seq, o)))
     }
 
@@ -870,8 +876,7 @@ impl App {
                 Task::none()
             }
             EditMsg::NewBook(b) => {
-                // The next new contact and import go where this one does.
-                self.set_default_book(b.clone());
+                self.ed.picked_book = Some(b.clone());
                 let due = self.ed.set_new_book(&b, Instant::now());
                 self.tick_task(due)
             }

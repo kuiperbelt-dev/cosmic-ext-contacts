@@ -28,6 +28,8 @@ pub struct EditHost {
     /// When the card's Delete button was last pressed.
     pub delete_press: Option<std::time::Instant>,
     pub menu: Option<MenuId>,
+    /// The book last picked in a new contact's form. It becomes the default when such a contact is saved.
+    pub picked_book: Option<String>,
     pub seq: u64,
     /// A form that was just closed with changes, which Undo brings back.
     pub aside: Option<Aside>,
@@ -62,6 +64,7 @@ impl EditHost {
             deletes: DeleteQueue::default(),
             delete_press: None,
             menu: None,
+            picked_book: None,
             seq: 0,
             aside: None,
             first_field: widget::Id::new("edit-first-field"),

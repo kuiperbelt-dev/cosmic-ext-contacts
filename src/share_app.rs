@@ -1,4 +1,4 @@
-//! Copy as vCard and export, for the selected card.
+//! Copy and export, for the selected card.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -13,7 +13,7 @@ use crate::card::ActionKind;
 use crate::edit_app::MenuId;
 use crate::fl;
 use crate::layout::Pane;
-use crate::share::{VcardClip, card_text, file_name, write_whole};
+use crate::share::{ContactClip, card_text, file_name, write_whole};
 
 #[derive(Clone, Debug)]
 pub enum ShareMsg {
@@ -56,12 +56,17 @@ impl App {
         }
     }
 
-    pub(crate) fn copy_vcard(&mut self) -> Task<Message> {
-        let Some((text, name)) = self.share_subject() else {
+    /// Offers the vCard and readable text; the application pasted into takes the one it asks for.
+    pub(crate) fn copy_contact(&mut self) -> Task<Message> {
+        let (Some((card, name)), Some(view)) = (self.share_subject(), self.card_view()) else {
             return Task::none();
         };
+        let clip = ContactClip {
+            card,
+            text: view.plain_text(),
+        };
         let toast = self.toast(fl!("share-copied", name = name), 2);
-        Task::batch([cosmic::iced::clipboard::write_data(VcardClip(text)), toast])
+        Task::batch([cosmic::iced::clipboard::write_data(clip), toast])
     }
 
     pub(crate) fn export_vcard(&mut self) -> Task<Message> {

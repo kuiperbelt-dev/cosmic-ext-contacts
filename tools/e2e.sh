@@ -60,6 +60,19 @@ expect_state 'selected=false gone=true' "show for a missing contact says it is n
 app_run_once -- show system-address-book rig-local-00003
 expect_state 'selected=true gone=false' "a second show selects the contact again"
 
+# ---- 4c. Ctrl+C copies the shown contact: a vCard for those who ask for one, readable text for all others
+chord ctrl c
+sleep 0.5
+case "$(clip)" in
+    BEGIN:VCARD*) fail "a plain paste of a contact is raw vCard code" ;;
+    "Dara "*dara.valewood3@example.test*) ok "Ctrl+C copies the contact as readable text" ;;
+    *) fail "Ctrl+C did not copy the contact: '$(clip)'" ;;
+esac
+case "$(WAYLAND_DISPLAY=$SOCK wl-paste --no-newline --type text/vcard 2> /dev/null)" in
+    BEGIN:VCARD*rig-local-00003*) ok "and as a vCard" ;;
+    *) fail "the clipboard has no vCard" ;;
+esac
+
 # ---- 5. a contact changing while shown
 before=$(grep -c ' touched ' "$LOG" || true)
 (cd "$GUI_REPO" && "$GUI_REPO/tools/test-eds.sh" ctl "$RIG" exec python3 -I tools/rig-cards.py modify system-address-book rig-local-00003 \

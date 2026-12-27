@@ -86,6 +86,36 @@ pub struct CardView {
     pub has_photo: bool,
 }
 
+impl CardView {
+    /// The contact as people write it down: name, job and company, then each way to reach them on its own line.
+    /// Notes, dates and relations stay out, since a paste often goes to someone else.
+    pub fn plain_text(&self) -> String {
+        let mut lines = vec![self.name.clone()];
+        let named = |k: FieldKind| self.work.iter().filter(move |f| f.kind == k);
+        lines.extend(
+            named(FieldKind::Title)
+                .chain(named(FieldKind::Company))
+                .map(|f| f.text.clone()),
+        );
+        lines.extend(self.fields.iter().filter_map(|f| match f.kind {
+            FieldKind::Phone | FieldKind::Email if !f.label.is_empty() => {
+                Some(format!("{}: {}", f.label, f.text))
+            }
+            FieldKind::Phone | FieldKind::Email | FieldKind::Address | FieldKind::Url => {
+                Some(f.text.clone())
+            }
+            _ => None,
+        }));
+        lines.extend(self.members.iter().map(|m| match m.name.as_str() {
+            "" => m.email.clone(),
+            name if name == m.email => m.email.clone(),
+            name => format!("{name} <{}>", m.email),
+        }));
+        lines.retain(|l| !l.is_empty());
+        lines.join("\n")
+    }
+}
+
 pub struct Ctx<'a> {
     pub dir: &'a Directory,
     pub name_order: NameOrder,
@@ -642,6 +672,27 @@ mod tests {
         );
         assert_eq!(v.notes, "Likes tea.");
         assert_eq!(v.groups, ["Book club"]);
+    }
+
+    #[test]
+    fn copied_text_has_what_reaches_a_person_and_no_private_notes() {
+        let d = dir(&[("p", "a", ANN)]);
+        assert_eq!(
+            view(&d, "p", "a", ALL).plain_text(),
+            "Ann Placeholder\nEngineer\nExample Co\nMobile: +1 555 0100\nWork: 555 0111\n\
+             Work email: ann@example.test\n1 Main St\nSampletown, 12345\nexample.test"
+        );
+    }
+
+    #[test]
+    fn copied_text_of_a_list_names_its_members() {
+        let list = "FN:Readers\r\nX-EVOLUTION-LIST:TRUE\r\n\
+                    EMAIL:Ann <ann@example.test>\r\nEMAIL:bea@example.test\r\n";
+        let d = dir(&[("b", "l", list)]);
+        assert_eq!(
+            view(&d, "b", "l", ALL).plain_text(),
+            "Readers\nAnn <ann@example.test>\nbea@example.test"
+        );
     }
 
     #[test]

@@ -186,27 +186,33 @@ pub fn cards_text(cards: &[&Card], reader: &dyn PhotoReader) -> Vec<u8> {
     cards.iter().flat_map(|c| card_text(c, reader)).collect()
 }
 
-/// The clipboard offer: the same text under every vCard and plain-text type an application may ask for.
+/// A copied contact: the card for applications that ask for a vCard, and readable text for all others.
 #[derive(Clone)]
-pub struct VcardClip(pub Vec<u8>);
+pub struct ContactClip {
+    pub card: Vec<u8>,
+    pub text: String,
+}
 
-const CLIP_TYPES: [&str; 5] = [
-    "text/vcard",
-    "text/x-vcard",
-    "text/plain;charset=utf-8",
-    "UTF8_STRING",
-    "text/plain",
-];
+const CARD_TYPES: [&str; 2] = ["text/vcard", "text/x-vcard"];
+const TEXT_TYPES: [&str; 3] = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"];
 
-impl AsMimeTypes for VcardClip {
+impl AsMimeTypes for ContactClip {
     fn available(&self) -> Cow<'static, [String]> {
-        CLIP_TYPES.iter().map(|s| s.to_string()).collect()
+        CARD_TYPES
+            .iter()
+            .chain(&TEXT_TYPES)
+            .map(|s| s.to_string())
+            .collect()
     }
 
     fn as_bytes(&self, mime_type: &str) -> Option<Cow<'static, [u8]>> {
-        CLIP_TYPES
-            .contains(&mime_type)
-            .then(|| Cow::Owned(self.0.clone()))
+        if CARD_TYPES.contains(&mime_type) {
+            Some(Cow::Owned(self.card.clone()))
+        } else if TEXT_TYPES.contains(&mime_type) {
+            Some(Cow::Owned(self.text.clone().into_bytes()))
+        } else {
+            None
+        }
     }
 }
 
@@ -357,22 +363,27 @@ mod tests {
     }
 
     #[test]
-    fn clipboard_offers_every_text_type_with_the_same_text() {
-        let clip = VcardClip(b"X".to_vec());
-        let types: Vec<String> = clip.available().to_vec();
+    fn an_application_gets_the_card_or_readable_text_by_what_it_asks_for() {
+        let clip = ContactClip {
+            card: b"CARD".to_vec(),
+            text: "Ann".into(),
+        };
+        let got: Vec<(String, Vec<u8>)> = clip
+            .available()
+            .iter()
+            .map(|t| (t.clone(), clip.as_bytes(t).unwrap().into_owned()))
+            .collect();
+        let got: Vec<(&str, &[u8])> = got.iter().map(|(t, b)| (t.as_str(), &b[..])).collect();
         assert_eq!(
-            types,
+            got,
             [
-                "text/vcard",
-                "text/x-vcard",
-                "text/plain;charset=utf-8",
-                "UTF8_STRING",
-                "text/plain"
+                ("text/vcard", &b"CARD"[..]),
+                ("text/x-vcard", b"CARD"),
+                ("text/plain;charset=utf-8", b"Ann"),
+                ("UTF8_STRING", b"Ann"),
+                ("text/plain", b"Ann"),
             ]
         );
-        for t in &types {
-            assert_eq!(clip.as_bytes(t).unwrap().as_ref(), b"X");
-        }
         assert!(clip.as_bytes("image/png").is_none());
     }
 

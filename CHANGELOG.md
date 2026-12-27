@@ -39,7 +39,7 @@
 - In a narrow window the menu stays in the header while a contact is shown.
 - With several numbers or addresses and none marked preferred, **Call**, **Message** and **Email** ask which.
 - The empty page says how to get contacts in, with **Accounts…** and **Import…**.
-- A right click on a contact offers Edit, Email, Copy as vCard, Export and Delete. **Email** is also in the Edit menu.
+- A right click on a contact offers Edit, Email, Copy, Export and Delete. **Email** is also in the Edit menu.
 - **Unsaved changes** no longer counts the contact you are editing.
 - **Email** has an envelope icon and **Message** a speech bubble.
 - Email and address captions say which they are: **Home email**, **Work address**.
@@ -50,6 +50,8 @@
 - The label and add-field menus open inside the contact pane.
 - A mailing list can be deleted and written to as a whole, and its addresses can be clicked.
 - The app opens with the contact that was selected when it closed.
+- **Copy** (Ctrl+C) replaces **Copy as vCard**: pasted into an email or a note, a contact is readable text now. Apps that
+  know vCards still get the whole card.
 
 ## 0.2.1 (2026-12-26)
 

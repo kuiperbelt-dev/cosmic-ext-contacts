@@ -123,7 +123,7 @@ pub fn header_start(app: &App) -> Vec<Element<'_, Message>> {
         when(can_change, fl!("menu-edit"), MenuAction::Edit),
         when(can_save, fl!("menu-save"), MenuAction::Save),
         when(has_email, fl!("menu-email"), MenuAction::Email),
-        when(has_card, fl!("menu-copy-vcard"), MenuAction::CopyVcard),
+        when(has_card, fl!("menu-copy"), MenuAction::Copy),
         when(can_throw_out, fl!("menu-delete"), MenuAction::Delete),
     ];
     let view = vec![
@@ -954,7 +954,7 @@ fn with_row_menu<'a>(app: &'a App, list: Element<'a, Message>) -> Element<'a, Me
                     fl!("menu-email"),
                     MenuAction::Email,
                 ),
-                item(true, fl!("menu-copy-vcard"), MenuAction::CopyVcard),
+                item(true, fl!("menu-copy"), MenuAction::Copy),
                 item(true, fl!("menu-export"), MenuAction::Export),
                 Item::Divider,
                 item(can_delete, fl!("menu-delete"), MenuAction::Delete),

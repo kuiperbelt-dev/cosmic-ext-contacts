@@ -168,7 +168,8 @@ are refused. **Stop** ends a long import; contacts already added stay.
 ## Exporting and copying
 
 - **File > Export…** (Ctrl+Shift+E) saves the selected contact as a `.vcf` file.
-- **Edit > Copy as vCard** (Ctrl+Shift+C) puts it on the clipboard.
+- **Edit > Copy** (Ctrl+C) copies the selected contact. Apps that know vCards get the whole card. Everywhere else you
+  get text: name, job, company, phones, emails, address and website, without your notes.
 
 Both work for read-only books too.
 
@@ -193,7 +194,7 @@ Open **View > Settings…** (Ctrl+comma).
 | Delete | Delete the contact |
 | Ctrl+Z, Ctrl+Shift+Z | Undo, redo |
 | Ctrl+Shift+D | Continue unsaved changes |
-| Ctrl+Shift+C | Copy as vCard |
+| Ctrl+C | Copy the contact |
 | Ctrl+Shift+E | Export |
 | Ctrl+Shift+I | Import |
 | Ctrl+F | Search |

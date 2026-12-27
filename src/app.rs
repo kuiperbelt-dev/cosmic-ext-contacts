@@ -132,7 +132,7 @@ pub enum MenuAction {
     Redo,
     Unsaved,
     Email,
-    CopyVcard,
+    Copy,
     Export,
     Accounts,
     Import,
@@ -182,7 +182,7 @@ pub fn keybinds() -> HashMap<KeyBind, MenuAction> {
     bind(vec![Ctrl], ch("z"), MenuAction::Undo);
     bind(vec![Ctrl, Shift], ch("z"), MenuAction::Redo);
     bind(vec![Ctrl, Shift], ch("d"), MenuAction::Unsaved);
-    bind(vec![Ctrl, Shift], ch("c"), MenuAction::CopyVcard);
+    bind(vec![Ctrl], ch("c"), MenuAction::Copy);
     bind(vec![Ctrl, Shift], ch("e"), MenuAction::Export);
     bind(vec![Ctrl, Shift], ch("i"), MenuAction::Import);
     for kb in cosmic_keylabel::help_binds() {
@@ -459,7 +459,7 @@ impl App {
         self.want_big();
     }
 
-    fn card_view(&self) -> Option<CardView> {
+    pub(crate) fn card_view(&self) -> Option<CardView> {
         let e = self.state.selected_entry()?;
         let book = self.state.book(&e.id().book);
         Some(card::build(
@@ -1177,8 +1177,14 @@ impl App {
                             | MenuAction::CloseWindow
                             | MenuAction::Quit
                     );
+                    // The search field has the focus from the start: Ctrl+C there is for the contact as long as
+                    // nothing is typed.
                     let wanted_by_widget = captured
-                        && matches!(a, MenuAction::Delete | MenuAction::Undo | MenuAction::Redo);
+                        && match a {
+                            MenuAction::Delete | MenuAction::Undo | MenuAction::Redo => true,
+                            MenuAction::Copy => !self.state.query.is_empty(),
+                            _ => false,
+                        };
                     if (editing && !for_form) || wanted_by_widget {
                         return Task::none();
                     }
@@ -1530,7 +1536,7 @@ impl App {
             MenuAction::Redo => self.on_edit(EditMsg::Redo),
             MenuAction::Unsaved => self.on_edit(EditMsg::Reopen(None)),
             MenuAction::Email => self.email_selected(),
-            MenuAction::CopyVcard => self.copy_vcard(),
+            MenuAction::Copy => self.copy_contact(),
             MenuAction::Export => self.export_vcard(),
             MenuAction::Import => self.choose_import(),
             MenuAction::Accounts => self.update(Message::OpenAccounts),

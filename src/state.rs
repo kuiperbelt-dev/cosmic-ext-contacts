@@ -531,6 +531,8 @@ impl State {
                     for uid in b.removed {
                         let id = ContactId::new(&b.book, &uid);
                         touched.push(id.clone());
+                        // Once the card is gone, one made again under its UID is a card to show.
+                        self.hidden.remove(&id);
                         batch.remove.push(id);
                     }
                     let done = self.dir.apply(batch);

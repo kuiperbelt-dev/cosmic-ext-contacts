@@ -1157,3 +1157,16 @@ fn a_book_is_gone_only_when_every_listed_book_is_in_and_it_is_not_among_them() {
     s.apply_events([Event::Unavailable(Unavailable::ServiceLost)]);
     assert!(!s.book_is_gone("x"), "nothing is known without the service");
 }
+
+#[test]
+fn a_deleted_contact_that_is_made_again_is_listed() {
+    let mut s = loaded();
+    s.hide(id("p", "a"));
+    s.apply_events([Event::Cards(CardBatch {
+        book: "p".into(),
+        removed: vec!["a".into()],
+        ..CardBatch::default()
+    })]);
+    s.apply_events([cards("p", vec![card("a", "Ann", "Placeholder", "")])]);
+    assert!(names(&s).contains(&"Ann Placeholder".to_string()));
+}

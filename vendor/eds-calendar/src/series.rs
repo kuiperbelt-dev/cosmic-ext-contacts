@@ -14,13 +14,13 @@ use crate::check::{
     CHANGED_THERE, Check, Last, Missing, Unfinished, cached, on_server, put_back, reversed,
 };
 use crate::client::{Client, Error, stored_components};
-use crate::held::{PAUSES, etag, fetch, pause, shows};
+use crate::held::{PAUSES, etag, fetch, is_as_written, pause, shows};
 use crate::ical::{Event, parse_events};
 use crate::kept::PARTLY_KEPT;
 use crate::past::{Trail, current};
 use crate::source::Source;
 use crate::split;
-use crate::steps::{self, Move, Over, Step, create, day_ids, remove_uid, run};
+use crate::steps::{self, Move, Over, Step, carry, create, day_ids, remove_uid, run};
 use crate::write::{self, Draft, Edit, Scope};
 
 /// The waits before each try to put an event back.
@@ -85,7 +85,7 @@ pub struct Removed {
 pub struct Failed {
     pub error: Error,
     /// None when the calendar holds the event as it was. Else what was stored, which
-    /// [`Client::restore_event_saving`] puts back.
+    /// [`Client::restore_event_saving`] puts back; with `partly-kept` that undoes the change, which stands.
     pub kept: Option<Box<Saved>>,
 }
 
@@ -97,7 +97,7 @@ impl From<Error> for Failed {
 
 impl std::fmt::Display for Failed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let half = self.kept.as_ref().is_some_and(|s| s.missing.is_empty());
+        let half = self.kept.as_ref().is_some_and(|s| s.is_half());
         let half = if half { "; half written" } else { "" };
         write!(f, "{}{half}", self.error)
     }
@@ -169,15 +169,14 @@ pub(crate) fn edited(
         let now = Utc::now();
         let uid = write::new_uid(now);
         let split = split::split(&text, occurrence, draft, &uid, now);
-        let Some(split) = split.map_err(|c| Error(c.into()))? else {
-            return edited(stored, occurrence, Scope::All, draft);
-        };
-        let mut added = vec![split.new_series];
-        added.extend(split.moved);
-        return Ok(Change {
-            added: Some((uid, added)),
-            ..Change::to(after_cut(stored, split.cut))
-        });
+        if let Some(split) = split.map_err(|c| Error(c.into()))? {
+            let mut added = vec![split.new_series];
+            added.extend(split.moved);
+            return Ok(Change {
+                added: Some((uid, added)),
+                ..Change::to(after_cut(stored, split.cut, split.stays))
+            });
+        }
     }
     let edit = Edit {
         occurrence,
@@ -192,8 +191,9 @@ pub(crate) fn edited(
     })
 }
 
-/// A series that was cut, with the changed days before the cut.
-fn after_cut(stored: &[String], cut: split::Cut) -> Vec<String> {
+/// A series that was cut, with the changed days before the cut and the ones that stay after it.
+pub(crate) fn after_cut(stored: &[String], cut: split::Cut, stays: Vec<String>) -> Vec<String> {
+    let new = day_ids(&stays);
     let kept = write::component_texts(&stored.join("\r\n"))
         .into_iter()
         .filter(|(is_day, _)| *is_day)
@@ -201,9 +201,9 @@ fn after_cut(stored: &[String], cut: split::Cut) -> Vec<String> {
         .filter(|text| {
             day_ids(std::slice::from_ref(text))
                 .iter()
-                .all(|id| !cut.gone.contains(id))
+                .all(|id| !cut.gone.contains(id) && !new.contains(id))
         });
-    std::iter::once(cut.old).chain(kept).collect()
+    std::iter::once(cut.old).chain(kept).chain(stays).collect()
 }
 
 /// Adds the event `components` with its `uid`, the series before its changed days.
@@ -228,9 +228,10 @@ pub(crate) fn add_event(
     }
     let days = texts.iter().filter(|(is_day, _)| *is_day);
     let days = days.map(|(_, text)| Step::Day(text.clone())).collect();
-    trail
-        .version
-        .replace(etag(&stored_components(cal, uid)?.components));
+    let held = stored_components(cal, uid)?.components;
+    // A server that gives no ETag has EDS read the event back, and someone else can have written by then.
+    let own = is_as_written(std::slice::from_ref(series), &held);
+    trail.version.replace(etag(&held).filter(|_| own));
     // A day that is not there yet is written over nothing. Someone may only have deleted the new event.
     let own = |held: &[String]| !held.is_empty();
     let over = match over {
@@ -412,8 +413,8 @@ impl Client {
                 left.versions[1] = trail.version.into_inner();
                 done?;
             }
-            let steps = steps::steps(&saved.components, &change.wanted, &change.moves);
-            let done = run(cal, uid, steps, Over::Any, &trail);
+            let turn = (&saved.components[..], &change.wanted[..], &change.moves[..]);
+            let done = carry(cal, uid, turn, Over::Any, &trail);
             left.wrote_version(&trail);
             done?;
             let Ok((now, series)) = cached(cal, uid, left) else {
@@ -558,7 +559,7 @@ impl Client {
                 let cut = split::truncate(&stored.join("\r\n"), occurrence)
                     .map_err(|c| Error(c.into()))?
                     .ok_or_else(|| Error("changed".into()))?;
-                Ok(Change::to(after_cut(stored, cut)))
+                Ok(Change::to(after_cut(stored, cut, Vec::new())))
             })?;
             let after = begun.after.unwrap_or_default().0;
             return Ok((begun.saved, begun.check, after));
@@ -572,6 +573,11 @@ impl Client {
             let rid = stored_rid(&saved.components, occurrence);
             if scope == Scope::This && !rid.is_empty() {
                 let (slot, tz) = write::replaced_slot(occurrence);
+                if !split::shows_any(&steps::without_day(&saved.components, &rid, slot)) {
+                    // Nothing would be left to see of it, or to delete.
+                    remove_uid(cal, uid)?;
+                    return Ok((saved, stored_components(cal, uid)?.components));
+                }
                 let changed = day_ids(&saved.components).contains(&rid);
                 let skipped = match changed {
                     true => None,
@@ -586,6 +592,14 @@ impl Client {
                     let skip = steps::skip(&held, slot).into_iter().collect();
                     run(cal, uid, skip, Over::Any, &trail)?;
                     held = stored_components(cal, uid)?.components;
+                }
+                if changed && source.backend == "local" {
+                    // There EDS leaves out the zone of the day it skips.
+                    let skip: Vec<Step> = steps::skip_as_start(&held, slot).into_iter().collect();
+                    if !skip.is_empty() {
+                        run(cal, uid, skip, Over::Any, &trail)?;
+                        held = stored_components(cal, uid)?.components;
+                    }
                 }
                 if shown(&held) {
                     return Err(Error("not-removed".into()));
@@ -602,3 +616,6 @@ impl Client {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod random;

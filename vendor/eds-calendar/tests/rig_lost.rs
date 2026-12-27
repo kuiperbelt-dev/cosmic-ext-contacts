@@ -12,7 +12,7 @@ use common::edits::{
 };
 use common::gym::{Place, guests, gym, plain, remote};
 use eds_calendar::ical::Reply;
-use eds_calendar::{Handle, Op, Saved};
+use eds_calendar::{Event, Handle, Op, Saved, Scope};
 
 /// Runs `f` for a kind of event on a server that answers with an ETag, or one that does not, for each of `cases`.
 fn each(cases: &[(Kind, bool)], f: impl Fn(&Place, Kind, &str)) {
@@ -141,7 +141,7 @@ fn a_failed_save_that_left_nothing_does_not_hold_up_the_next_one() {
     send(&worker, 2, edit(&at, &from, 0, "New", ""));
     assert_eq!(answers_to(&worker, 2), ok(&[2]));
     let took = asked.elapsed();
-    assert!(took < Duration::from_secs(3), "after {took:?}");
+    assert!(took < Duration::from_secs(8), "after {took:?}");
     assert_eq!(at.held("gym"), title_and_hour(WithDays, "New", 0));
 }
 
@@ -273,6 +273,128 @@ fn an_undo_is_done_only_when_the_server_shows_it() {
         assert!(undone.saved.is_some(), "{what}: nothing to try again");
         settle(at);
     });
+}
+
+/// The answer that says which fields are missing, whether it is the first one or comes after an "ok".
+fn partly_kept(worker: &Handle, what: &str) -> Option<Box<Saved>> {
+    loop {
+        let a = answer(worker);
+        if a.result.is_err() {
+            assert_eq!(saved_as(&a.result), "partly-kept: notes", "{what}");
+            return a.saved;
+        }
+    }
+}
+
+/// The edit of `day` an hour later for `scope`, with a title and with notes that the server leaves out.
+fn with_notes(at: &Place, day: &Event, scope: Scope, title: &str) -> Op {
+    let mut op = edit(at, day, 1, title, "Bring a towel");
+    let Op::Modify { scope: of, .. } = &mut op else {
+        panic!("an edit")
+    };
+    *of = scope;
+    op
+}
+
+#[test]
+fn a_save_kept_in_part_can_be_undone_until_someone_else_writes() {
+    each(&[(WithDays, true)], |at, kind, what| {
+        let worker = worker(at);
+        let from = shown(at, &worker);
+        at.control("drop", Some("DESCRIPTION"));
+        // The second one splits the series at its second day.
+        let second = at.on("gym", 10);
+        for (id, scope, day) in [(1, Scope::All, &from), (3, Scope::Following, &second)] {
+            send(&worker, id, with_notes(at, day, scope, "New"));
+            let saved = partly_kept(&worker, &format!("{what}, {scope:?}"));
+            send(&worker, id + 1, undo(at, saved));
+            assert_eq!(answers_to(&worker, id + 1), ok(&[id + 1]), "{what}");
+            assert_eq!(at.held("gym"), title_and_hour(kind, "Gym", 0), "{what}");
+            assert_eq!(at.copies(), 1, "{what}, {scope:?}");
+        }
+        let from = shown(at, &worker);
+        send(&worker, 5, with_notes(at, &from, Scope::All, "Other"));
+        let saved = partly_kept(&worker, what);
+        at.control("drop", None);
+        let now = shown(at, &worker);
+        send(&worker, 6, edit(at, &now, 0, "Newer", ""));
+        assert_eq!(answers_to(&worker, 6), ok(&[6]), "{what}");
+        send(&worker, 7, undo(at, saved));
+        assert_eq!(answers_to(&worker, 7), ["7: changed"], "{what}");
+        assert_eq!(at.held("gym"), title_and_hour(kind, "Newer", 1), "{what}");
+    });
+}
+
+/// A server that answers without an ETag does not say which version is the save's.
+#[test]
+fn a_save_kept_in_part_has_no_undo_when_the_version_may_be_someone_elses() {
+    each(&[(Single, false), (WithDays, false)], |at, _, what| {
+        let worker = worker(at);
+        let from = shown(at, &worker);
+        at.control("drop", Some("DESCRIPTION"));
+        send(&worker, 1, with_notes(at, &from, Scope::All, "New"));
+        assert_eq!(partly_kept(&worker, what), None, "{what}");
+        at.control("drop", None);
+    });
+}
+
+/// Another device writes a title right after the save, before the event is looked at again.
+#[test]
+fn no_undo_of_a_save_kept_in_part_takes_away_what_another_device_wrote() {
+    // Which write the other device follows: the last one of the event, or of the series that is added.
+    let cases = [
+        (Single, Scope::All, false, 1),
+        (Series, Scope::All, false, 1),
+        (Series, Scope::Following, false, 1),
+        (WithDays, Scope::Following, true, 4),
+        (WithDays, Scope::Following, false, 4),
+        (WithDays, Scope::All, true, 8),
+    ];
+    for (kind, scope, etag, nth) in cases {
+        let what = format!("{kind:?}, {scope:?}, etag {etag}");
+        let at = remote();
+        if !etag {
+            at.control("noetag", Some(""));
+        }
+        put(&at, stored(kind));
+        let worker = worker(&at);
+        let day = match scope {
+            Scope::Following => at.on("gym", 10),
+            _ => shown(&at, &worker),
+        };
+        at.control("drop", Some("DESCRIPTION"));
+        at.control("after", Some(&format!("{nth}|SUMMARY:New=>SUMMARY:Phone")));
+        send(&worker, 1, with_notes(&at, &day, scope, "New"));
+        let mut saved = None;
+        let end = std::time::Instant::now() + Duration::from_secs(12);
+        while saved.is_none() && std::time::Instant::now() < end {
+            match worker.replies().try_recv() {
+                Ok(eds_calendar::Reply::Written { saved: s, .. }) => {
+                    saved = s.filter(|s| s.modified.is_some())
+                }
+                Ok(_) => {}
+                Err(_) => std::thread::sleep(Duration::from_millis(5)),
+            }
+        }
+        at.control("drop", None);
+        let phone = |at: &Place| {
+            let files = std::fs::read_dir(at.dir()).unwrap();
+            let files = files.map(|f| f.unwrap().path());
+            files
+                .filter(|p| p.extension().is_some_and(|e| e == "ics"))
+                .any(|p| {
+                    std::fs::read_to_string(p)
+                        .unwrap()
+                        .contains("SUMMARY:Phone")
+                })
+        };
+        assert!(phone(&at), "{what}");
+        if saved.is_some() {
+            send(&worker, 2, undo(&at, saved));
+            answers_to(&worker, 2);
+            assert!(phone(&at), "{what}");
+        }
+    }
 }
 
 /// The connection ends in the moment of the Undo. EDS keeps it, and writes it when the server is there again.

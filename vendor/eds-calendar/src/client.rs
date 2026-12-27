@@ -3,7 +3,7 @@
 //! A calendar is opened, asked for the objects in a time range (or told to create, change or remove
 //! one) and closed again.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -34,6 +34,8 @@ const CAL_FACTORY: (&str, &str, &str) = (
     "org.gnome.evolution.dataserver.CalendarFactory",
 );
 const CAL_IFACE: &str = "org.gnome.evolution.dataserver.Calendar";
+
+type Objects = HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>>;
 
 /// Why a read failed: a D-Bus error name or a short word. Never EDS's own text, which can name an event.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -148,16 +150,34 @@ impl Client {
         }
     }
 
-    /// The registry's sources as key files.
-    pub fn raw_sources(&self) -> Result<Vec<RawSource>, Error> {
+    /// Every object of the registry with its interfaces and their properties.
+    fn registry_objects(&self) -> Result<Objects, Error> {
         let om = proxy(
             &self.conn,
             SOURCES_NAME,
             SOURCES_PATH,
             "org.freedesktop.DBus.ObjectManager",
         )?;
-        let objects: HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>> =
-            om.call("GetManagedObjects", &()).map_err(code)?;
+        om.call("GetManagedObjects", &()).map_err(code)
+    }
+
+    /// The UIDs of the sources [`Client::remove_task_list`] can remove. The registry refuses the others, such
+    /// as the built-in lists and most of an online account's.
+    pub fn removable_sources(&self) -> Result<HashSet<String>, Error> {
+        Ok(self
+            .registry_objects()?
+            .values()
+            .filter(|i| i.contains_key("org.gnome.evolution.dataserver.Source.Removable"))
+            .filter_map(|i| {
+                let uid = i.get("org.gnome.evolution.dataserver.Source")?.get("UID")?;
+                String::try_from(uid.try_clone().ok()?).ok()
+            })
+            .collect())
+    }
+
+    /// The registry's sources as key files.
+    pub fn raw_sources(&self) -> Result<Vec<RawSource>, Error> {
+        let objects = self.registry_objects()?;
         let mut out = Vec::new();
         for ifaces in objects.values() {
             let Some(props) = ifaces.get("org.gnome.evolution.dataserver.Source") else {
@@ -257,6 +277,7 @@ impl Client {
     /// Every task of one task list, completed ones included.
     pub fn read_tasks(&self, source: &Source) -> Result<TaskRead, Error> {
         self.with_task_list(source, |list| {
+            let began = Some(std::time::Instant::now());
             let objects: Vec<String> = list.call("GetObjectList", &("#t",)).map_err(code)?;
             let todos = objects
                 .into_iter()
@@ -268,7 +289,11 @@ impl Client {
                 })
                 .collect();
             let writable = list.get_property::<bool>("Writable").unwrap_or(true);
-            Ok(TaskRead { todos, writable })
+            Ok(TaskRead {
+                todos,
+                writable,
+                began,
+            })
         })
     }
 

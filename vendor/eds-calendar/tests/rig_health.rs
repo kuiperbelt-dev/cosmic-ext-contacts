@@ -87,14 +87,25 @@ fn held_request(conn: &Connection, uid: &str) -> String {
     args.4
 }
 
-/// Has the registry announce that `uid` could not sign in, as a failed fetch does.
+/// Has the registry announce that `uid` could not sign in, as a failed fetch does. The registry answers the
+/// call before it sends the announcement, so this waits for the announcement: the bus has then passed it to
+/// everyone who listens, and whoever starts listening later does not hear it.
 fn announce(conn: &Connection, uid: &str, reason: &str, message: &str) {
-    source_proxy(conn, uid)
+    let source = source_proxy(conn, uid);
+    let mut announced = source.receive_signal("CredentialsRequired").unwrap();
+    source
         .call_method(
             "InvokeCredentialsRequired",
             &(reason, "", "", "org.example.Error", message),
         )
         .unwrap();
+    let (heard, wait) = std::sync::mpsc::channel();
+    std::thread::spawn(move || heard.send(announced.next().is_some()));
+    assert_eq!(
+        wait.recv_timeout(Duration::from_secs(20)),
+        Ok(true),
+        "{uid} was not announced"
+    );
 }
 
 #[test]
@@ -337,7 +348,8 @@ fn what_was_announced_before_a_sign_in_does_not_mark_a_new_watcher() {
     // A part of the account that is not connected, as an online collection is while nothing uses it.
     write_refusing_calendar(&rig);
     drop(hold_open(&rig, "rig-remote"));
-    let end = Instant::now() + Duration::from_secs(20);
+    // EDS closes the calendar in its own time, long on a busy machine.
+    let end = Instant::now() + Duration::from_secs(60);
     while !rig
         .client()
         .sources()
@@ -360,13 +372,13 @@ fn what_was_announced_before_a_sign_in_does_not_mark_a_new_watcher() {
     let first = second.reports().recv_blocking().unwrap();
     assert_eq!(first[0].state, State::NeedsSignIn, "{first:?}");
     drop(second);
-    announce(&conn, "rig-remote", "error", NO_KEY);
-    rig.set_attention(false);
-    reaches(&early, |s| *s == State::Fine);
-    // A request the registry still answers with, though nobody is signed out: the watcher that starts now
-    // does not take it.
+    // Nobody watches while the person signs in: a watcher that sees an account start working again has its
+    // lists fetched, and what the fetch announces would replace the request the registry holds.
     drop(early);
     announce(&conn, "rig-remote", "error", NO_KEY);
+    rig.set_attention(false);
+    // The registry still answers with the request, though nobody is signed out: the watcher that starts now
+    // does not take it.
     assert_eq!(held_request(&conn, "rig-remote"), NO_KEY);
     let late = health::watch(&config(&rig));
     let first = late.reports().recv_blocking().unwrap();

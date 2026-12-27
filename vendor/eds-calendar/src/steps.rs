@@ -5,7 +5,8 @@
 //!
 //! 1. When a changed day gets a place the series as stored does not have, as with another time for every day,
 //!    the series is written with that place as an extra date. A server may leave out or refuse a changed day
-//!    without a place. Not for an event with guests, who would get one more mail.
+//!    without a place. An event with guests, who would get one more mail, is written so only once the server has not
+//!    taken it otherwise ([`carry`]).
 //! 2. The changed days are written, each over the one it replaces or under its new identifier. One whose
 //!    place is still taken by a day that has not been written elsewhere waits for it.
 //! 3. The days left over are removed.
@@ -28,7 +29,7 @@ use crate::held::{
 use crate::ical::{Event, parse_events, to_utc, wall_time};
 use crate::log::note;
 use crate::past::Trail;
-use crate::split::{values_where, with_exdate};
+use crate::split::{values_where, with_exdate, with_exdate_as_start};
 use crate::spread::{Spread, echoes};
 use crate::text::split_line;
 use crate::write::{self, Patched, blocks_of, name_of, plain, recurrence_value, top_level};
@@ -112,6 +113,11 @@ pub(crate) fn day_ids(components: &[String]) -> Vec<String> {
 /// The writes that turn `now`, every component stored under a UID, into `wanted`. `moves` says which of the
 /// days in `now` go on under another identifier.
 pub(crate) fn steps(now: &[String], wanted: &[String], moves: &[Move]) -> Vec<Step> {
+    ordered(now, wanted, moves, has_guests(now))
+}
+
+/// The same; with `spare` no write is added for days without a place.
+fn ordered(now: &[String], wanted: &[String], moves: &[Move], spare: bool) -> Vec<Step> {
     let (now, wanted) = (parts(now), parts(wanted));
     let stored = |rid: &str| now.days.iter().find(|d| d.rid == rid);
     let mut waiting: Vec<Day> = wanted
@@ -145,7 +151,8 @@ pub(crate) fn steps(now: &[String], wanted: &[String], moves: &[Move]) -> Vec<St
     let same_place = |a: &Day, b: &Day| a.rid == b.rid || (a.slot.is_some() && a.slot == b.slot);
 
     let mut out = Vec::new();
-    out.extend(with_places(&now, &waiting).map(Step::Series));
+    let places = with_places(&now, &waiting).filter(|_| !spare);
+    out.extend(places.map(Step::Series));
     let bridged = !out.is_empty();
     while !waiting.is_empty() {
         let free = |d: &Day| {
@@ -183,12 +190,17 @@ pub(crate) fn steps(now: &[String], wanted: &[String], moves: &[Move]) -> Vec<St
     out
 }
 
+fn has_guests(components: &[String]) -> bool {
+    let mut lines = components.iter().flat_map(|t| blocks_of(t)).flatten();
+    lines.any(|l| top_level(&l) && name_of(&l) == "ATTENDEE")
+}
+
 fn all_day(day: &Day) -> bool {
     !day.rid.contains('T')
 }
 
 /// The stored series with an extra date for each of `days` that has no place in it, and none of them skipped;
-/// None when each has one, when it has guests, or when they are all-day and the series is not.
+/// None when each has one, or when they are all-day and the series is not.
 fn with_places(now: &Parts, days: &[Day]) -> Option<String> {
     let text = now.series.as_deref()?;
     let series = series_event(now)?;
@@ -197,12 +209,7 @@ fn with_places(now: &Parts, days: &[Day]) -> Option<String> {
         .filter_map(|d| Some((d, d.slot?)))
         .filter(|(_, slot)| !has_place(&series, *slot))
         .collect();
-    let guests = std::iter::once(text)
-        .chain(now.days.iter().map(|d| d.text.as_str()))
-        .flat_map(blocks_of)
-        .flatten()
-        .any(|l| top_level(&l) && name_of(&l) == "ATTENDEE");
-    if homeless.is_empty() || guests || days.iter().any(|d| all_day(d) != series.all_day) {
+    if homeless.is_empty() || days.iter().any(|d| all_day(d) != series.all_day) {
         return None;
     }
     let mut block: Vec<String> = blocks_of(text)
@@ -280,6 +287,21 @@ pub(crate) fn skip(now: &[String], slot: NaiveDateTime) -> Option<Step> {
     let text = with_exdate(&series, slot)?;
     // Guests take the day out only when the SEQUENCE rises.
     Some(Step::Series(at_least(&text, sequence(&series) + 1)))
+}
+
+/// The write that gives the day at `slot`, which the stored series skips, the form of the series' start. None when it
+/// has that.
+pub(crate) fn skip_as_start(now: &[String], slot: NaiveDateTime) -> Option<Step> {
+    let text = with_exdate_as_start(&parts(now).series?, slot)?;
+    Some(Step::Series(text))
+}
+
+/// `now` with the day at `slot` skipped, whose RECURRENCE-ID is `rid` when it is a changed one.
+pub(crate) fn without_day(now: &[String], rid: &str, slot: NaiveDateTime) -> Vec<String> {
+    let now = parts(now);
+    let series = now.series.and_then(|t| with_exdate(&t, slot));
+    let others = now.days.into_iter().filter(|d| d.rid != rid);
+    series.into_iter().chain(others.map(|d| d.text)).collect()
 }
 
 /// `component` with a SEQUENCE of `least` or more.
@@ -478,6 +500,35 @@ fn carry_out(
     }
 }
 
+/// Turns the event `uid` from `now` into `wanted`; see [`steps`]. When a server refuses the first write of an event with
+/// guests, or stores the event without the changed day in it, for want of a place for that day, it is begun once more
+/// with those places. A server that only shows the event as it was may be behind, and still have the write.
+pub(crate) fn carry(
+    cal: &Proxy<'_>,
+    uid: &str,
+    (now, wanted, moves): (&[String], &[String], &[Move]),
+    over: Over<'_>,
+    trail: &Trail,
+) -> Result<(), Error> {
+    let first = steps(now, wanted, moves);
+    let more = ordered(now, wanted, moves, false);
+    let done = run(cal, uid, first.clone(), over, trail);
+    let refused = match &done {
+        Err(e) if more != first && (e.0 == NOT_KEPT || is_refused(e)) => is_refused(e),
+        _ => return done,
+    };
+    let held = fetch(cal, uid)?;
+    let stored = etag(&held).is_some() && !same_version(&held, now);
+    let as_before = match over {
+        Over::Any => same_said_without_own(&held, now),
+        Over::Own(_) => same_said(&held, now),
+    };
+    match as_before && (refused || stored) {
+        true => run_from(cal, uid, more, (over, true), trail),
+        false => done,
+    }
+}
+
 /// Carries out `steps` on the event `uid`, up to the first that fails.
 ///
 /// EDS makes each write from what it holds. A server that answers without an ETag has it read the event back at
@@ -491,7 +542,18 @@ pub(crate) fn run(
     over: Over<'_>,
     trail: &Trail,
 ) -> Result<(), Error> {
-    let (mut mine, mut others) = (false, false);
+    run_from(cal, uid, steps, (over, false), trail)
+}
+
+/// The same; `mine` when what EDS holds is known to be the writer's own.
+fn run_from(
+    cal: &Proxy<'_>,
+    uid: &str,
+    steps: Vec<Step>,
+    (over, mut mine): (Over<'_>, bool),
+    trail: &Trail,
+) -> Result<(), Error> {
+    let mut others = false;
     let mut now = stored_components(cal, uid)?.components;
     let mut steps = VecDeque::from(steps);
     let mut nth = 0;

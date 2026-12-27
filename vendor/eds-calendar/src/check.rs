@@ -8,7 +8,8 @@
 //!
 //! A server that is behind shows the event as it was before the change, or as an earlier change from here found it
 //! ([`crate::past`]). What it goes on showing so was not kept: the change fails with `not-kept`, also one of a text
-//! alone. When the change is there but for some fields ([`crate::kept`]), it stays and fails with `partly-kept`.
+//! alone. When the change is there but for some fields ([`crate::kept`]), it stays and fails with `partly-kept`
+//! and what [`Client::restore_event_saving`] needs to undo it.
 //!
 //! Nothing is ever written over what someone else wrote. The server's version tells whose work something is: what
 //! differs in the end is taken back only in the version the change's last write got. Texts tell it only where no
@@ -27,10 +28,10 @@ use crate::held::{
 };
 use crate::kept::{lost_fields, partly_kept};
 use crate::past::{Past, Trail};
-use crate::series::{Failed, Saved, add_event};
+use crate::series::{Failed, Modified, Saved, add_event};
 use crate::source::Source;
 use crate::spread::{lost_own, without_echoes};
-use crate::steps::{self, CONFLICT, Move, NOT_KEPT, Over, parts, remove_own, run};
+use crate::steps::{self, CONFLICT, Move, NOT_KEPT, Over, carry, parts, remove_own};
 use crate::write;
 
 /// The error of a change that found something on the server which nobody here wrote, and left it there.
@@ -387,6 +388,22 @@ impl Check {
         }
     }
 
+    /// What takes the change back from `now` and `added`, which the server made of it; None unless both are surely the
+    /// versions the change's own writes got. One that was only read back after a write can be someone else's.
+    fn undo(&self, now: &[String], added: &[String]) -> Option<Saved> {
+        let series = self.left.added_uid();
+        let own = self.left.by_version(0, now) == Some(true)
+            && (series.is_none() || self.left.by_version(1, added) == Some(true));
+        own.then(|| Saved {
+            modified: Some(Modified {
+                after: now.to_vec(),
+                added: series.map(|uid| (uid.to_string(), added.to_vec())),
+                moves: reversed(&self.left.moves),
+            }),
+            ..self.saved.clone()
+        })
+    }
+
     /// True when nobody wrote after the change, so another look shows nothing new.
     fn final_state(&self, now: &[String], added: &[String]) -> bool {
         let own =
@@ -436,7 +453,10 @@ impl Client {
         if !before && (!check.left.has_days() || check.kept(&now, &added)) {
             return match partly_kept(&check.lost_fields(&now, &added)) {
                 None => Look::Kept,
-                Some(error) => Look::Changed(error.into()),
+                Some(error) => Look::Changed(Failed {
+                    error,
+                    kept: check.undo(&now, &added).map(Box::new),
+                }),
             };
         }
         let clear =
@@ -565,13 +585,7 @@ fn put_back_event(
         let own = |held: &[String]| left.whose(old, held) != Whose::Other;
         match now.is_empty() {
             true => add_event(cal, uid, old, Over::Own(&own), trail)?,
-            false => run(
-                cal,
-                uid,
-                steps::steps(&now, old, &left.moves),
-                Over::Own(&own),
-                trail,
-            )?,
+            false => carry(cal, uid, (&now, old, &left.moves), Over::Own(&own), trail)?,
         }
         texts_back(cal, uid, (&now, old), &left.moves, &trail.past)?;
         if has_days(old) {

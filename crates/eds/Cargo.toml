@@ -16,6 +16,8 @@ async-io = "2"
 async-channel = "2"
 async-executor = "1"
 futures-lite = "2"
+# The command that installs the accounts tool (vendor/README.md).
+eds-calendar = { path = "../../vendor/eds-calendar" }
 
 [[test]]
 name = "rig"

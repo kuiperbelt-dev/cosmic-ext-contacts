@@ -7,8 +7,8 @@ use std::process::{Command, Stdio};
 
 const PROGRAM: &str = "gnome-online-accounts-gtk";
 
-/// The command that installs the accounts tool, shown to the user and never run.
-pub const ACCOUNTS_INSTALL_COMMAND: &str = "sudo apt install gnome-online-accounts-gtk";
+const APT_INSTALL: &str = "sudo apt install gnome-online-accounts-gtk";
+const DNF_INSTALL: &str = "sudo dnf install gnome-online-accounts-gtk";
 
 fn find_in(path: &OsStr, program: &str) -> Option<PathBuf> {
     std::env::split_paths(path)
@@ -24,6 +24,26 @@ fn is_executable(p: &std::path::Path) -> bool {
 
 fn search_path() -> OsString {
     std::env::var_os("PATH").unwrap_or_default()
+}
+
+/// The command that installs the accounts tool, shown to the user and never run.
+pub fn accounts_install_command() -> &'static str {
+    install_command_in(&search_path())
+}
+
+/// apt wherever it is, since Debian can have dnf beside it; dnf where there is only that.
+fn install_command_in(path: &OsStr) -> &'static str {
+    let has = |program| find_in(path, program).is_some();
+    if has("dnf") && !has("apt") {
+        DNF_INSTALL
+    } else {
+        APT_INSTALL
+    }
+}
+
+/// Whether `program` is on the PATH.
+pub fn program_installed(program: &str) -> bool {
+    find_in(&search_path(), program).is_some()
 }
 
 /// Whether `gnome-online-accounts-gtk` is on the PATH.
@@ -61,12 +81,6 @@ pub(crate) fn open_in(path: &OsStr) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn the_install_command_installs_the_program_that_is_looked_for() {
-        assert!(super::ACCOUNTS_INSTALL_COMMAND.ends_with(&format!(" {}", super::PROGRAM)));
-        assert!(super::ACCOUNTS_INSTALL_COMMAND.starts_with("sudo apt install "));
-    }
-
     use super::*;
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
@@ -87,6 +101,32 @@ mod tests {
         }
         let marker = dir.join("started");
         (dir, marker)
+    }
+
+    #[test]
+    fn the_install_command_names_the_package_tool_of_the_system() {
+        let cases: [(&[&str], &str); 5] = [
+            (&["apt"], "sudo apt install gnome-online-accounts-gtk"),
+            (&["dnf"], "sudo dnf install gnome-online-accounts-gtk"),
+            // Debian can have dnf installed beside apt.
+            (
+                &["apt", "dnf"],
+                "sudo apt install gnome-online-accounts-gtk",
+            ),
+            (&[], "sudo apt install gnome-online-accounts-gtk"),
+            (&["dnf5"], "sudo apt install gnome-online-accounts-gtk"),
+        ];
+        for (i, (tools, command)) in cases.iter().enumerate() {
+            let dir = std::env::temp_dir().join(format!("eds-pm-{i}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).unwrap();
+            for tool in *tools {
+                fs::write(dir.join(tool), "").unwrap();
+                fs::set_permissions(dir.join(tool), fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            assert_eq!(install_command_in(dir.as_os_str()), *command, "{tools:?}");
+            fs::remove_dir_all(dir).unwrap();
+        }
     }
 
     #[test]

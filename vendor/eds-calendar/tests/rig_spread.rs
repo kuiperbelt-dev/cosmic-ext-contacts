@@ -185,7 +185,7 @@ fn after(edit: Edit) -> Vec<String> {
                 "16 16:00-17:00 New/Hall/",
             ],
         ),
-        // The changed days go along with their own texts.
+        // The changed days go along with their own texts; one that had the series' gets the new ones.
         Edit::Following => expected(
             8,
             "10:00-11:00",
@@ -194,7 +194,7 @@ fn after(edit: Edit) -> Vec<String> {
                 "08 09:00-10:00 Gym/Hall/",
                 "11 16:00-17:00 Eleven/Hall/",
                 "12 16:00-17:00 Twelve/Hall/",
-                "16 16:00-17:00 Gym/Hall/",
+                "16 16:00-17:00 New/Hall/",
             ],
         ),
         // A changed day had the texts of the series, so it gets the new ones.

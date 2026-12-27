@@ -85,19 +85,69 @@ fn changed_days_follow_a_new_time_on_a_server_that_wants_a_place_for_each() {
     }
 }
 
-/// With guests no write is added that would mail them, so the days are without a place for a while. EDS sends
-/// them again with the last write unless it has read the event back in between.
+/// Guests get a mail for each write, so a place for the changed days is written only where the server wants one.
 #[test]
-fn a_save_whose_changed_days_the_server_dropped_is_taken_back() {
+fn a_series_with_guests_follows_a_new_time_on_a_server_that_wants_a_place_for_each_day() {
     let at = remote();
     let who = guests();
-    at.add("gym", &who);
-    at.control("places", Some("drop"));
+    let mut writes = Vec::new();
+    let servers = [(None, true), (Some("drop"), false), (Some("refuse"), false)];
+    for (n, (places, etag)) in servers.into_iter().enumerate() {
+        let uid = format!("gym-{n}");
+        at.add(&uid, &who);
+        if let Some(places) = places {
+            at.control("places", Some(places));
+            at.control("counted", Some(""));
+        }
+        if !etag {
+            at.control("noetag", Some(""));
+        }
+        let before = at.puts().len();
+        let saved = an_hour_later(&at, &uid).unwrap().unwrap();
+        writes.push(at.puts().len() - before);
+        assert_eq!(at.held(&uid), later(&uid, &who), "{places:?}");
+        at.client.restore_event(&at.source, &saved).unwrap();
+        assert_eq!(at.held(&uid), plain(&gym(&uid, &who)), "{places:?}");
+        assert_eq!(at.stored(&uid), at.held(&uid));
+        if places.is_some() {
+            at.control("places", None);
+            at.control("counted", None);
+        }
+        if !etag {
+            at.control("noetag", None);
+        }
+    }
+    // Three days, three old places and the series. The dropping server stored the first write without its day.
+    assert_eq!(writes, [7, 9, 8]);
+}
+
+/// Without a version a server that is behind looks like one that stored nothing. Another try would tell the guests again.
+#[test]
+fn guests_are_not_told_twice_by_a_server_that_is_behind() {
+    let at = remote();
+    at.add("gym", &guests());
     at.control("noetag", Some(""));
+    at.control("lag", Some("12"));
+    let before = at.puts().len();
+    let failed = an_hour_later(&at, "gym").unwrap_err();
+    assert_eq!(failed.error.0, "not-kept");
+    let kept = failed.kept.expect("something to put back");
+    // The first day, and up to two writes that take it back, depending on when the server shows it.
+    let puts = at.puts().split_off(before);
+    let news = puts.iter().filter(|p| p.contains("20270311T100000"));
+    assert_eq!(news.count(), 1);
+    assert!(puts.len() <= 3, "{}", puts.len());
+    assert!(puts.iter().all(|p| !p.contains("RDATE")));
+    at.control("lag", None);
+    at.client.refresh(&at.source).unwrap();
+    at.client.restore_event(&at.source, &kept).unwrap();
+    assert_eq!(at.held("gym"), plain(&gym("gym", &guests())));
+    // The same from one that leaves the day out and gives the event no other version.
+    at.control("places", Some("drop"));
+    let before = at.puts().len();
     let failed = an_hour_later(&at, "gym").unwrap_err();
     assert_eq!((failed.error.0.as_str(), &failed.kept), ("not-kept", &None));
-    assert_eq!(at.held("gym"), plain(&gym("gym", &who)));
-    assert_eq!(at.stored("gym"), at.held("gym"));
+    assert_eq!(at.puts().len() - before, 1);
 }
 
 #[test]

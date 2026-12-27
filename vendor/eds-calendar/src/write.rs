@@ -4,12 +4,14 @@
 //! the app edits are replaced in it, and everything else (attendees, alerts, extension properties)
 //! is written back as it was.
 
-use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Utc};
+use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 use chrono_tz::Tz;
 
 use crate::alarm;
+use crate::follow::Follow;
+pub use crate::follow::follow_date;
 use crate::ical::{Event, parse_events, to_utc, wall_time};
-use crate::recur;
+use crate::recur::{self, Ruled};
 use crate::split;
 use crate::text::{escape, split_line, unescape, unfold};
 
@@ -228,7 +230,8 @@ pub fn patched_component(stored: &str, edit: &Edit) -> Option<String> {
 }
 
 /// `stored` is every component of the event's UID as EDS holds it (the series and its moved
-/// instances). None when it holds no matching component.
+/// instances). None when it holds no matching component. [`Scope::Following`] is for a series that shows nothing before
+/// the occurrence: a rule that gets other days then starts with it, and nothing hidden before it comes back.
 pub fn patched(stored: &str, edit: &Edit) -> Option<Patched> {
     let occ = edit.occurrence;
     let d = edit.draft;
@@ -291,10 +294,26 @@ pub fn patched(stored: &str, edit: &Edit) -> Option<Patched> {
             && d.repeat != Repeat::from_rrule(master.rrule.as_deref()))
         .then(|| d.repeat.rrule())
         .flatten();
+        // The day that was moved names the rule, unless it is an extra date.
+        let edited = in_zone(slot_tz, slot, master.tz);
+        let own_rule = master.rrule.as_deref().unwrap_or_default();
+        let day = match Ruled::new(own_rule, master.start, master.tz, master.all_day).has(edited) {
+            true => edited,
+            false => master.start,
+        };
+        let follow = Follow::new(&master, day, shift, sd.all_day, new_rule.as_deref());
         // A new rule starts the series on the first of its own days, in the rhythm of the edited one.
-        let first = new_rule.as_deref().map_or(sd.start, |rule| {
-            recur::first_in_rhythm(rule, occ.start + shift, sd.start, master.tz, sd.all_day)
-        });
+        let from_here = edit.scope == Scope::Following && occ.start > master.start;
+        let from_here = from_here && (new_rule.is_some() || follow.by_month() && day == occ.start);
+        let first = match new_rule.as_deref() {
+            _ if from_here && d.all_day => d.start,
+            _ if from_here => in_zone(d.zone, d.start, master.tz),
+            Some(rule) => {
+                let (day, from) = (occ.start + shift, follow.start());
+                recur::first_in_rhythm(rule, day, from, master.tz, sd.all_day)
+            }
+            None => follow.start(),
+        };
         let sd = Draft {
             start: first,
             end: first + (sd.end - sd.start),
@@ -304,23 +323,35 @@ pub fn patched(stored: &str, edit: &Edit) -> Option<Patched> {
         if !keep_times {
             add.extend(span_lines(&sd, master.tz));
         }
+        block = block
+            .into_iter()
+            .filter_map(|l| {
+                match top_level(&l) && matches!(name_of(&l).as_str(), "EXDATE" | "RDATE") {
+                    true => follow.line(&l),
+                    false => Some(l),
+                }
+            })
+            .collect();
+        let hidden = |v: &str, params: &[(String, String)]| {
+            from_here && wall_time(v, params, master.tz).is_some_and(|t| t < sd.start)
+        };
+        if from_here {
+            block = block
+                .into_iter()
+                .filter_map(|l| {
+                    match top_level(&l) && matches!(name_of(&l).as_str(), "EXDATE" | "RDATE") {
+                        true => split::values_where(&l, |v, params| !hidden(v, params)),
+                        false => Some(l),
+                    }
+                })
+                .collect();
+        }
         // The days the new rule has; exceptions for any other day go.
         let ruled = new_rule.as_deref().map(|rule| {
             let extra = block.iter().filter(|l| top_level(l)).map(String::as_str);
-            recur::Ruled::new(rule, sd.start, master.tz, sd.all_day)
+            Ruled::new(rule, sd.start, master.tz, sd.all_day)
                 .with_extra(split::extra_dates(extra, master.tz))
         });
-        let by = line_shift(shift, retype, sd.start.date() - master.start.date());
-        let retyped = retype.then_some((sd.all_day, master.tz, sd.start.time()));
-        let follow = |l: &str| follow_line(l, by, master.tz, retyped);
-        if !by.is_zero() || retype {
-            for l in block
-                .iter_mut()
-                .filter(|l| top_level(l) && matches!(name_of(l).as_str(), "EXDATE" | "RDATE"))
-            {
-                *l = follow(l);
-            }
-        }
         if let Some(ruled) = &ruled {
             block = block
                 .into_iter()
@@ -334,85 +365,55 @@ pub fn patched(stored: &str, edit: &Edit) -> Option<Patched> {
                 })
                 .collect();
         }
-        // A moved instance follows the series' shift and type, and takes the text the edit
-        // changed when it still had the text of the occurrence that was edited.
-        let text = |name: &str| -> Option<(&str, &str)> {
-            match name {
-                "SUMMARY" => Some((&occ.summary, &d.summary)),
-                "LOCATION" => Some((&occ.location, &d.location)),
-                "DESCRIPTION" => Some((&occ.description, &d.description)),
-                _ => None,
-            }
-        };
+        // An extra date can fall on a day of the rule, and an event has one changed day at a place.
+        let mut taken = Vec::new();
         for b in blocks.iter().filter(|b| has_rid(b)) {
-            let old = b
-                .iter()
-                .find(|l| name_of(l) == "RECURRENCE-ID")
-                .and_then(|l| split_line(l).map(|(_, _, v)| v.to_string()));
-            let gone = ruled.as_ref().is_some_and(|ruled| {
-                b.iter()
-                    .find(|l| name_of(l) == "RECURRENCE-ID")
-                    .map(|l| follow(l))
-                    .and_then(|l| {
-                        let (_, params, v) = split_line(&l)?;
-                        wall_time(v, &params, master.tz)
-                    })
-                    .is_some_and(|t| !ruled.has(t))
-            });
-            if gone {
-                dropped.extend(old);
+            let Some(old) = recurrence_value(b) else {
                 continue;
-            }
+            };
+            let place = |l: &str| {
+                let (_, params, v) = split_line(l)?;
+                wall_time(v, &params, master.tz)
+            };
+            let rid = b.iter().find(|l| name_of(l) == "RECURRENCE-ID");
+            let was = rid.and_then(|l| place(l));
+            let by = was.map_or(Some(shift), |at| follow.by(at));
+            let now = rid.and_then(|l| follow.line(l));
+            let ruled_out = |l: &String| {
+                let at = place(l);
+                from_here && at.is_some_and(|at| at < sd.start)
+                    || ruled.as_ref().zip(at).is_some_and(|(r, at)| !r.has(at))
+                    || at.is_some_and(|at| taken.contains(&at))
+            };
+            let (Some(by), Some(now)) = (by, now.filter(|l| !ruled_out(l))) else {
+                dropped.push(old);
+                continue;
+            };
+            taken.extend(place(&now));
+            // The day that was opened gets the times that were set, the others move.
+            let times =
+                (was == Some(edited) && !times_unchanged(occ, d)).then(|| span_lines(d, occ.tz));
             let mut moved: Vec<String> = b
                 .iter()
                 .filter_map(|l| {
                     if !top_level(l) {
                         return Some(l.clone());
                     }
-                    let name = name_of(l);
-                    match name.as_str() {
-                        "RECURRENCE-ID" => Some(follow(l)),
+                    match name_of(l).as_str() {
+                        "RECURRENCE-ID" => Some(now.clone()),
+                        "DTSTART" | "DTEND" | "DURATION" if times.is_some() => None,
                         "DTSTART" | "DTEND" if !by.is_zero() => {
                             Some(shifted_line(l, by, master.tz))
                         }
-                        _ => match (text(&name), split_line(l)) {
-                            (Some((was, now)), Some((_, _, v)))
-                                if was.trim() != now.trim() && unescape(v).trim() == was.trim() =>
-                            {
-                                if name == "DESCRIPTION" {
-                                    description_line(now)
-                                } else {
-                                    text_line(&name, now)
-                                }
-                            }
-                            _ => Some(l.clone()),
-                        },
+                        _ => Some(l.clone()),
                     }
                 })
                 .collect();
-            // It has no line for a text that neither of them had.
-            for name in ["SUMMARY", "LOCATION", "DESCRIPTION"] {
-                let has = b.iter().any(|l| top_level(l) && name_of(l) == name);
-                if let Some((was, now)) = text(name)
-                    && !has
-                    && was.trim().is_empty()
-                    && !now.trim().is_empty()
-                {
-                    let end = moved.len() - 1;
-                    let line = match name {
-                        "DESCRIPTION" => description_line(now),
-                        _ => text_line(name, now),
-                    };
-                    moved.splice(end..end, line);
-                }
-            }
-            if let Some(wanted) = &d.alarms
-                && alarms_of(b) == alarm::editable(&occ.alarms)
-            {
-                set_alarms(&mut moved, wanted, &d.summary);
-            }
+            let end = moved.len() - 1;
+            moved.splice(end..end, times.into_iter().flatten());
+            follow_texts(&mut moved, &[occ, &master], d);
             if moved != *b {
-                detached.extend(old.map(|o| (o, plain(&moved))));
+                detached.push((old, plain(&moved)));
             }
         }
         if d.repeat != Repeat::Unchanged && d.repeat != Repeat::from_rrule(master.rrule.as_deref())
@@ -423,9 +424,8 @@ pub fn patched(stored: &str, edit: &Edit) -> Option<Patched> {
             // Two rules are left as they are stored.
             && !several_rules(&master)
         {
-            // A rule that names weekdays follows the series when it moves to another day.
-            let rotated = follow_date(rule, master.start.date(), sd.start.date());
-            let rotated = follow_until(&rotated, &master, sd.start, sd.all_day);
+            // A rule that names days follows the series when it moves to another one.
+            let rotated = follow.rule();
             if rotated != rule {
                 drop.push("RRULE");
                 add.push(format!("RRULE:{rotated}"));
@@ -462,6 +462,39 @@ pub fn patched(stored: &str, edit: &Edit) -> Option<Patched> {
         detached,
         dropped,
     })
+}
+
+/// Gives the changed day `day` the texts and alerts that `draft` changes, where it says what one of `was` does: the
+/// occurrence that was edited, which comes first, or its series.
+pub(crate) fn follow_texts(day: &mut Vec<String>, was: &[&Event], draft: &Draft) {
+    let texts = |e: &Event| [&e.summary, &e.location, &e.description].map(|t| t.trim().to_string());
+    let new = [&draft.summary, &draft.location, &draft.description];
+    let lines = [
+        text_line("SUMMARY", new[0]),
+        text_line("LOCATION", new[1]),
+        description_line(new[2]),
+    ];
+    let edited = texts(was[0]);
+    let names = ["SUMMARY", "LOCATION", "DESCRIPTION"];
+    for (n, (name, line)) in names.into_iter().zip(lines).enumerate() {
+        let at = day.iter().position(|l| top_level(l) && name_of(l) == name);
+        let own = at.and_then(|at| split_line(&day[at]).map(|(_, _, v)| unescape(v)));
+        let own = own.unwrap_or_default();
+        if edited[n] == new[n].trim() || was.iter().all(|e| texts(e)[n] != own.trim()) {
+            continue;
+        }
+        let at = match at {
+            Some(at) => at..at + 1,
+            None => day.len() - 1..day.len() - 1,
+        };
+        day.splice(at, line);
+    }
+    if let Some(wanted) = &draft.alarms {
+        let own = alarms_of(day);
+        if was.iter().any(|e| alarm::editable(&e.alarms) == own) {
+            set_alarms(day, wanted, &draft.summary);
+        }
+    }
 }
 
 /// True for a series with more than one RRULE, whose `series_rule` has one a line.
@@ -592,12 +625,22 @@ fn series_draft(master: &Event, occ: &Event, d: &Draft) -> Draft {
             to_utc(d.zone, d.end.max(d.start)) - to_utc(d.zone, d.start),
         )
     };
-    let shift = new_start - occ.start;
-    let start = master.start + shift;
-    let start = if d.all_day {
-        start.date().and_time(NaiveTime::MIN)
-    } else {
-        start
+    let days = Duration::days((new_start.date() - occ.start.date()).num_days());
+    let midnight = |t: NaiveDateTime| t.date().and_time(NaiveTime::MIN);
+    if d.all_day == occ.all_day && d.all_day != master.all_day {
+        // A changed day of the other kind that moves takes the series along by whole days.
+        return Draft {
+            all_day: master.all_day,
+            start: master.start + days,
+            end: master.start + days + master.duration,
+            zone: master.tz,
+            ..d.clone()
+        };
+    }
+    let start = match d.all_day {
+        // Its hour is not the series', so it says nothing about the day.
+        true => midnight(master.start + days),
+        false => master.start + (new_start - occ.start),
     };
     // A changed day that only moves keeps its own length to itself.
     let span = match d.all_day == occ.all_day && span == occ.duration {
@@ -616,162 +659,6 @@ fn series_draft(master: &Event, occ: &Event, d: &Draft) -> Draft {
 /// The wall-clock time `at` in `from` as it reads in `to`.
 pub(crate) fn in_zone(from: Tz, at: NaiveDateTime, to: Tz) -> NaiveDateTime {
     to_utc(from, at).with_timezone(&to).naive_local()
-}
-
-/// The key, as written, and the value of a rule part named `name` in any case.
-fn part_named<'a>(part: &'a str, name: &str) -> Option<(&'a str, &'a str)> {
-    part.split_once('=')
-        .filter(|(k, _)| k.eq_ignore_ascii_case(name))
-}
-
-/// `rule` with every weekday of its BYDAY part moved `days` later (earlier when negative).
-pub(crate) fn rotate_byday(rule: &str, days: i64) -> String {
-    const CODES: [&str; 7] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
-    rule.split(';')
-        .map(|part| {
-            let Some((key, list)) = part_named(part, "BYDAY") else {
-                return part.to_string();
-            };
-            let moved: Vec<String> = list
-                .split(',')
-                .map(|d| {
-                    let (n, code) = d.split_at(d.len().saturating_sub(2));
-                    match CODES.iter().position(|c| c.eq_ignore_ascii_case(code)) {
-                        Some(i) => {
-                            format!("{n}{}", CODES[(i as i64 + days).rem_euclid(7) as usize])
-                        }
-                        None => d.to_string(),
-                    }
-                })
-                .collect();
-            format!("{key}={}", moved.join(","))
-        })
-        .collect::<Vec<_>>()
-        .join(";")
-}
-
-/// How far the date lines of a series move when its start moves by `shift`: by the whole days between
-/// the old and new start (`days`) when the series changes between all-day and timed, else by `shift`.
-pub(crate) fn line_shift(shift: Duration, retype: bool, days: Duration) -> Duration {
-    if retype { days } else { shift }
-}
-
-/// A date or date-time property line moved by `by`, then rewritten to the series' new value type when
-/// it has one (see [`retyped_line`]).
-pub(crate) fn follow_line(
-    line: &str,
-    by: Duration,
-    tz: Tz,
-    retyped: Option<(bool, Tz, NaiveTime)>,
-) -> String {
-    let moved = if by.is_zero() {
-        line.to_string()
-    } else {
-        shifted_line(line, by, tz)
-    };
-    match retyped {
-        Some((all_day, tz, time)) => retyped_line(&moved, all_day, tz, time),
-        None => moved,
-    }
-}
-
-/// `rule` for a series whose start moved from `from` to `to`: its weekdays move by the same number of
-/// days, and a day of the month or month that was the start's moves with it. A day counted from the
-/// month's end, and a list of days, stay as they are.
-pub fn follow_date(rule: &str, from: NaiveDate, to: NaiveDate) -> String {
-    let rotated = match nth_weekday(rule, from, to) {
-        Some(rule) => rule,
-        None => rotate_byday(rule, (to - from).num_days()),
-    };
-    rotated
-        .split(';')
-        .map(|part| match part.split_once('=') {
-            Some((k, v)) if k.eq_ignore_ascii_case("BYMONTHDAY") && v == from.day().to_string() => {
-                format!("{k}={}", to.day())
-            }
-            Some((k, v)) if k.eq_ignore_ascii_case("BYMONTH") && v == from.month().to_string() => {
-                format!("{k}={}", to.month())
-            }
-            _ => part.to_string(),
-        })
-        .collect::<Vec<_>>()
-        .join(";")
-}
-
-/// `rule` with a single "nth weekday" (`2TU`, `-1FR`, or `TU` with `BYSETPOS=2`) that `from` is, named
-/// again for `to`: a fifth one becomes the last. None when the rule has no such part or `from` is another day.
-fn nth_weekday(rule: &str, from: NaiveDate, to: NaiveDate) -> Option<String> {
-    let named = |name| rule.split(';').find_map(|p| part_named(p, name));
-    let (key, old) = named("BYDAY")?;
-    let (prefix, code) = old.split_at_checked(old.len().checked_sub(2)?)?;
-    let position = match prefix {
-        "" => named("BYSETPOS"),
-        _ => None,
-    };
-    let n: i64 = position.map_or(prefix, |(_, v)| v).parse().ok()?;
-    let code_of = |d: NaiveDate| d.weekday().to_string()[..2].to_uppercase();
-    let nth = |d: NaiveDate| i64::from((d.day() - 1) / 7 + 1);
-    let from_end = |d: NaiveDate| {
-        let days = i64::from(d.num_days_in_month());
-        -((days - i64::from(d.day())) / 7 + 1)
-    };
-    let is_from = code.eq_ignore_ascii_case(&code_of(from))
-        && n == if n > 0 { nth(from) } else { from_end(from) };
-    if !is_from {
-        return None;
-    }
-    let n = match n > 0 {
-        true if nth(to) > 4 => -1,
-        true => nth(to),
-        false => from_end(to),
-    };
-    let day = format!("{key}={old}");
-    Some(match position {
-        Some((set, was)) => rule
-            .replace(&day, &format!("{key}={}", code_of(to)))
-            .replace(&format!("{set}={was}"), &format!("{set}={n}")),
-        None => rule.replace(&day, &format!("{key}={n}{}", code_of(to))),
-    })
-}
-
-/// `rule` with its UNTIL moved as far as the series' start moves from `master`'s to `start`, so the series
-/// keeps its number of occurrences, and written as a date or a date-time like the series is.
-pub(crate) fn follow_until(
-    rule: &str,
-    master: &Event,
-    start: NaiveDateTime,
-    all_day: bool,
-) -> String {
-    let tz = master.tz;
-    let days = start.date() - master.start.date();
-    let utc = |wall: NaiveDateTime| when_value(Tz::UTC, in_zone(tz, wall, Tz::UTC), false);
-    let moved = |v: &str| -> Option<String> {
-        if v.len() == 8 {
-            let last = NaiveDate::parse_from_str(v, "%Y%m%d").ok()? + days;
-            return Some(if master.all_day && !all_day {
-                utc(last.and_time(start.time()))
-            } else {
-                last.format("%Y%m%d").to_string()
-            });
-        }
-        let wall = wall_time(v, &[], tz)?;
-        Some(if all_day {
-            (wall.date() + days).format("%Y%m%d").to_string()
-        } else if v.ends_with(['Z', 'z']) {
-            utc(wall + (start - master.start))
-        } else {
-            when_value(tz, wall + (start - master.start), false)
-        })
-    };
-    rule.split(';')
-        .map(|part| match part.split_once('=') {
-            Some((k, v)) if k.eq_ignore_ascii_case("UNTIL") => {
-                moved(v).map_or_else(|| part.to_string(), |v| format!("UNTIL={v}"))
-            }
-            _ => part.to_string(),
-        })
-        .collect::<Vec<_>>()
-        .join(";")
 }
 
 /// A date or date-time property line (EXDATE, RDATE, RECURRENCE-ID) rewritten for a series that is now
@@ -1008,6 +895,7 @@ pub fn new_uid(now: DateTime<Utc>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::follow::rotate_byday;
     use chrono::TimeZone;
     use chrono_tz::America::{Los_Angeles, New_York};
 
@@ -1579,15 +1467,7 @@ mod tests {
             ),
             "FREQ=YEARLY;BYMONTH=4;BYMONTHDAY=2"
         );
-        // Days counted from the end and lists are left alone.
-        assert_eq!(
-            follow_date(
-                "FREQ=MONTHLY;BYMONTHDAY=-1",
-                d_ymd(2027, 3, 31),
-                d_ymd(2027, 4, 1)
-            ),
-            "FREQ=MONTHLY;BYMONTHDAY=-1"
-        );
+        // Lists are left alone.
         assert_eq!(
             follow_date(
                 "FREQ=MONTHLY;BYMONTHDAY=1,15",

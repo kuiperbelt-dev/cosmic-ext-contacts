@@ -45,6 +45,7 @@
 - Email and address captions say which they are: **Home email**, **Work address**.
 - The selected row keeps only the last name bold.
 - A contact known only by a number shows the person picture, not digits.
+- The offline mark is a plain symbol like the other marks.
 
 ## 0.2.1 (2026-12-26)
 

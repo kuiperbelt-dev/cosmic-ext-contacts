@@ -434,6 +434,20 @@ fn warning(name: &'static str) -> Element<'static, Message> {
     account_bar::mark_with(name, 16)
 }
 
+/// The mark of a book that is offline, in the color of the other marks. The system's icon of this name is a
+/// colored picture in some icon sets, so the app brings one.
+fn offline_mark() -> Element<'static, Message> {
+    let svg = include_bytes!("../resources/icons/ui/offline-symbolic.svg");
+    let mut handle = icon::from_svg_bytes(svg.as_slice());
+    handle.symbolic = true;
+    widget::icon::icon(handle)
+        .size(16)
+        .class(theme::Svg::custom(|t| cosmic::iced::widget::svg::Style {
+            color: Some(t.cosmic().warning_color().into()),
+        }))
+        .into()
+}
+
 /// `row` with the right-click menu of an address book.
 fn with_book_menu<'a>(app: &'a App, row: Element<'a, Message>) -> Element<'a, Message> {
     let accounts = Item::Button(fl!("menu-accounts"), None, MenuAction::Accounts);
@@ -472,7 +486,7 @@ fn sidebar(app: &App, width: f32, over: bool) -> Element<'_, Message> {
         let row = match b.book.status {
             Status::NeedsSignIn => row.trail(warning("dialog-warning-symbolic")),
             Status::Error => row.trail(warning("dialog-error-symbolic")),
-            Status::Offline => row.trail(warning("network-offline-symbolic")),
+            Status::Offline => row.trail(offline_mark()),
             _ if !b.book.writable => row.lock(),
             _ => row.count(st.book_count(&b.book.uid)),
         };

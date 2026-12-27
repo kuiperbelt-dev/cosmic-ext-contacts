@@ -220,7 +220,7 @@ if want delete; then
     expect 'selected=true' "a contact is shown"
     n0=$(count_cards $BOOK)
     keys Delete
-    expect 'selected=false .*pending_deletes=1' "Delete hides the contact and starts the wait"
+    expect 'selected=true .*pending_deletes=1' "Delete hides the contact and starts the wait"
     shotn 06-delete-toast
     chord ctrl z
     expect 'selected=true .*pending_deletes=0' "Ctrl+Z brings it back"
@@ -261,10 +261,9 @@ if want messages; then
     total=$(grep ' state ' "$LOG" | tail -1 | grep -o ' contacts=[0-9]*' | cut -d= -f2)
     keys Delete
     expect 'pending_deletes=1' "Delete the first of two"
-    keys Down
     expect 'selected=true' "the next contact is picked"
     keys Delete
-    expect 'selected=false .*pending_deletes=1' "Delete the second"
+    expect 'selected=true .*pending_deletes=1' "Delete the second"
     sleep 0.5
     click_undo "$WORK/quiet.ppm"
     expect "contacts=$total .*selected=true .*pending_deletes=1" "the older message's Undo leaves the second delete waiting"
@@ -300,7 +299,7 @@ if want close; then
     expect 'selected=true' "a server contact is shown"
     n0=$(count_cards $DAV6)
     keys Delete
-    expect 'selected=false .*pending_deletes=1' "Delete starts the wait"
+    expect 'selected=true .*pending_deletes=1' "Delete starts the wait"
     sleep 1
     vdesk sh swaymsg kill > /dev/null 2>&1
     ends_well "closing the window"
@@ -315,7 +314,7 @@ if want quit; then
     start_app show $DAV7 $UID7Q
     expect 'selected=true' "a server contact is shown"
     keys Delete
-    expect 'selected=false .*pending_deletes=1' "Delete starts the wait"
+    expect 'selected=true .*pending_deletes=1' "Delete starts the wait"
     RPID=$(cd "$GUI_REPO" && ./tools/test-eds.sh ctl "$RIG" pids 2> /dev/null | awk '/radicale-open/ {print $2}' | head -1)
     check "the open server's pid is known" test -n "$RPID"
     kill -STOP "$RPID"

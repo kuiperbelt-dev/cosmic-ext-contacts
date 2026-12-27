@@ -261,11 +261,13 @@ impl App {
     /// Where each card of a file stands against `book`. A contact that waits to be deleted is not there.
     fn places_in(&self, parsed: &Parsed, book: &str) -> Vec<Place> {
         let rows = self.state.directory().rows(Scope::Book(book));
-        let contacts = rows.into_iter().filter_map(|r| match r {
-            Row::Contact(e) if !self.state.is_hidden(e.id()) => Some(e.contact()),
+        let cards = rows.into_iter().filter_map(|r| match r {
+            Row::Contact(e) if !self.state.is_hidden(e.id()) => Some(e.card()),
             _ => None,
         });
-        import::places(&parsed.cards, contacts)
+        import::places(&parsed.cards, cards, |c| {
+            Card::from_bytes(&card_text(c, &read_link)).photo_bytes()
+        })
     }
 
     pub(crate) fn import_msg(&mut self, m: ImportMsg) -> Task<Message> {
@@ -433,7 +435,7 @@ impl App {
                     .map(|e| e.card())
             };
             let there = match &imp.places[imp.next] {
-                Place::Again => {
+                Place::Again | Place::Held => {
                     imp.counts.skipped += 1;
                     imp.next += 1;
                     continue;
@@ -442,11 +444,13 @@ impl App {
                 Place::New => None,
             };
             let plain = import::plain_uid(&card.uid);
-            // A send that was cut off may have stored it all the same.
+            // A send that was cut off may have stored it all the same. A contact that another card of the file is
+            // for is left alone.
+            let others = |uid: &String| imp.places.contains(&Place::There(uid.clone()));
             let there = there
                 .or_else(|| own(&card.uid).map(|c| (c, card.uid.clone())))
                 .or_else(|| {
-                    let uid = plain.clone()?;
+                    let uid = plain.clone().filter(|u| !others(u))?;
                     own(&uid).map(|c| (c, uid))
                 });
             let (existing, stored_uid) = there.unzip();
@@ -470,7 +474,9 @@ impl App {
                 }
                 Some(old) => {
                     let text = card_text(old, &read_link);
-                    if import::is_same(&Card::from_bytes(&text), card) {
+                    let stored = Card::from_bytes(&text);
+                    let card = import::keeping(&stored, card);
+                    if import::is_same(&stored, &card) {
                         imp.counts.updated += 1;
                         imp.next += 1;
                         continue;
@@ -486,7 +492,7 @@ impl App {
                     eds::Save {
                         book: book.clone(),
                         original: Some(String::from_utf8_lossy(old.bytes()).into_owned()),
-                        edited: import::replacement(old, card),
+                        edited: import::replacement(old, &card),
                         matcher: import::matcher(),
                     }
                 }
@@ -608,6 +614,7 @@ impl App {
             Stage::Confirm => {
                 let count = |p: fn(&Place) -> bool| imp.places.iter().filter(|x| p(x)).count();
                 let there = count(|p| matches!(p, Place::There(_)));
+                let held = count(|p| *p == Place::Held);
                 let again = count(|p| *p == Place::Again);
                 let mut found = vec![fl!("import-found", count = total)];
                 if imp.parsed.unreadable > 0 {
@@ -615,6 +622,9 @@ impl App {
                 }
                 if again > 0 {
                     found.push(fl!("import-twice", count = again));
+                }
+                if held > 0 {
+                    found.push(fl!("import-skipped", count = held));
                 }
                 let mut body = lines(found)
                     .spacing(sp.space_xs)

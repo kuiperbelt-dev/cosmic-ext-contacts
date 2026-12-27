@@ -24,7 +24,7 @@ const KEPT_EVOLUTION: [&str; 10] = [
     "X-EVOLUTION-FBURL",
 ];
 
-fn is_internal(logical: &[u8]) -> bool {
+pub(crate) fn is_internal(logical: &[u8]) -> bool {
     let Some(p) = contacts_core::Prop::parse(logical) else {
         return false;
     };

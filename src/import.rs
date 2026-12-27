@@ -4,9 +4,11 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use contacts_core::{Card, Contact, NameSource, NoPhotos, Prop, card_for_eds, fold, repair};
+use contacts_core::{
+    Card, Contact, NameSource, NoPhotos, PartialDate, Prop, card_for_eds, fold, repair,
+};
 
-use crate::share::{card_text_as, escaped};
+use crate::share::{card_text_as, escaped, is_internal};
 
 /// The largest file read, and the most cards taken from one.
 pub const MAX_FILE: usize = 64 << 20;
@@ -296,8 +298,62 @@ fn lines_of(card: &Card) -> Vec<(String, Vec<String>, String)> {
     out
 }
 
-/// The card to write over `existing`: the file's card, with the lines EDS keeps about the stored one (its ETag
-/// among them), without which a server refuses the change.
+/// The file's card with what `stored` (pictures inline) has and the file lacks: its picture, its note and its groups.
+pub fn keeping(stored: &Card, incoming: &Incoming) -> Incoming {
+    let file = Card::parse(&incoming.text);
+    let doc = file.document();
+    let held = stored.document();
+    let lines = |doc: &contacts_core::Document, name: &str| {
+        (0..doc.len())
+            .filter_map(|i| {
+                let logical = doc.logical(i)?;
+                let p = Prop::parse(&logical)?;
+                if !p.is(name) {
+                    return None;
+                }
+                let line = String::from_utf8_lossy(doc.line(i)?).into_owned();
+                Some((i, line, p.text(), p.list()))
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut add = String::new();
+    let mut drop = HashSet::new();
+    if lines(doc, "PHOTO").is_empty() {
+        add.extend(lines(held, "PHOTO").into_iter().map(|l| l.1));
+    }
+    if lines(doc, "NOTE").iter().all(|l| l.2.trim().is_empty()) {
+        add.extend(lines(held, "NOTE").into_iter().map(|l| l.1));
+    }
+    let own = lines(doc, "CATEGORIES");
+    let mut groups: Vec<String> = own.iter().flat_map(|l| l.3.clone()).collect();
+    let in_file = groups.len();
+    for group in lines(held, "CATEGORIES").into_iter().flat_map(|l| l.3) {
+        if !groups.contains(&group) {
+            groups.push(group);
+        }
+    }
+    if groups.len() > in_file {
+        drop.extend(own.iter().map(|l| l.0));
+        let list: Vec<_> = groups.iter().map(|g| escaped(g)).collect();
+        add.push_str(&format!("CATEGORIES:{}\r\n", list.join(",")));
+    }
+    let mut text = String::new();
+    for i in (0..doc.len()).filter(|i| !drop.contains(i)) {
+        if let (Some(line), Some(logical)) = (doc.line(i), doc.logical(i)) {
+            if Prop::parse(&logical).is_some_and(|p| p.is("END")) {
+                text.push_str(&std::mem::take(&mut add));
+            }
+            text.push_str(&String::from_utf8_lossy(line));
+        }
+    }
+    Incoming {
+        uid: incoming.uid.clone(),
+        text,
+    }
+}
+
+/// The card to write over `existing`: `incoming`, with the lines EDS keeps about the stored one (its ETag among
+/// them), without which a server refuses the change.
 pub fn replacement(existing: &Card, incoming: &Incoming) -> String {
     let doc = existing.document();
     let mut bookkeeping = String::new();
@@ -328,57 +384,112 @@ fn digits(s: &str) -> String {
     s.chars().filter(char::is_ascii_digit).collect()
 }
 
-/// What tells that two cards are the same person: the name, and a phone number or an email address they share.
-/// Cards with no number and no address must agree in company, birthday and notes too.
-struct Person {
+/// Text as names are compared: letter case, accents' forms and runs of spaces do not count.
+fn loose(s: &str) -> String {
+    fold(&s.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+/// Every value a card holds, to tell whether another card has them all.
+struct Facts {
     name: String,
-    phones: HashSet<String>,
-    emails: HashSet<String>,
-    rest: String,
+    values: HashSet<(String, String)>,
 }
 
-impl Person {
-    fn of(c: &Contact) -> Person {
-        let words: Vec<_> = c.display_name.split_whitespace().collect();
-        Person {
-            name: fold(&words.join(" ")),
-            phones: (c.phones.iter())
-                .map(|p| digits(&p.value))
-                .filter(|d| !d.is_empty())
-                .collect(),
-            emails: (c.emails.iter())
-                .map(|e| e.value.trim().to_lowercase())
-                .filter(|e| !e.is_empty())
-                .collect(),
-            rest: format!(
-                "{}\n{:?}\n{}",
-                c.organization.name.trim(),
-                c.birthday,
-                one_line_end(c.notes.trim())
-            ),
+impl Facts {
+    fn of(card: &Card) -> Facts {
+        let doc = card.document();
+        let mut values = HashSet::new();
+        for i in 0..doc.len() {
+            let Some(logical) = doc.logical(i) else {
+                continue;
+            };
+            let Some(p) = Prop::parse(&logical) else {
+                continue;
+            };
+            let name = String::from_utf8_lossy(p.name).to_ascii_uppercase();
+            // Lines about the card itself and not about the person.
+            if ["BEGIN", "END", "VERSION", "REV", "PRODID", "UID"].contains(&name.as_str())
+                || name.starts_with("X-EVOLUTION-WEBDAV-")
+                || name == "X-EVOLUTION-FILE-AS"
+                || is_internal(&logical)
+            {
+                continue;
+            }
+            let text = one_line_end(p.text().trim());
+            let mut add = |name: &str, value: String| {
+                if !value.is_empty() {
+                    values.insert((name.to_string(), value));
+                }
+            };
+            match name.as_str() {
+                "N" => {
+                    for (i, part) in p.components().iter().enumerate() {
+                        add(&format!("N{i}"), loose(part));
+                    }
+                }
+                "ADR" | "ORG" => {
+                    let mut parts: Vec<_> = p
+                        .components()
+                        .iter()
+                        .map(|c| one_line_end(c.trim()))
+                        .collect();
+                    while parts.last().is_some_and(String::is_empty) {
+                        parts.pop();
+                    }
+                    add(&name, parts.join("\u{1f}"));
+                }
+                "CATEGORIES" | "NICKNAME" => {
+                    for item in p.list() {
+                        add(&name, item);
+                    }
+                }
+                "FN" => add(&name, loose(&text)),
+                "EMAIL" => add(&name, text.to_lowercase()),
+                "TEL" => match digits(&text) {
+                    d if d.is_empty() => add(&name, text),
+                    d => add(&name, d),
+                },
+                "BDAY" => add(
+                    &name,
+                    PartialDate::parse(&text, false).map_or(text, |d| d.to_string()),
+                ),
+                // A picture inside the card is compared by its bytes.
+                "PHOTO" if card.photo_bytes().is_some() => {}
+                _ => add(&name, text),
+            }
         }
-    }
-
-    /// The same person, among two of the same name.
-    fn is(&self, other: &Person) -> bool {
-        if self.phones.is_empty() && self.emails.is_empty() {
-            return other.phones.is_empty() && other.emails.is_empty() && self.rest == other.rest;
+        Facts {
+            name: loose(&card.contact().display_name),
+            values,
         }
-        !self.phones.is_disjoint(&other.phones) || !self.emails.is_disjoint(&other.emails)
     }
 }
 
-/// People by name, each with what is kept about them.
-struct People<T>(HashMap<String, Vec<(Person, T)>>);
+/// One card, as it is compared with others.
+struct Person {
+    facts: Facts,
+    picture: Option<Vec<u8>>,
+}
 
-impl<T> People<T> {
-    fn add(&mut self, p: Person, kept: T) {
-        self.0.entry(p.name.clone()).or_default().push((p, kept));
+/// People by name.
+struct People<'a>(HashMap<String, Vec<(Facts, &'a dyn Fn() -> Option<Vec<u8>>)>>);
+
+impl<'a> People<'a> {
+    fn add(&mut self, facts: Facts, picture: &'a dyn Fn() -> Option<Vec<u8>>) {
+        self.0
+            .entry(facts.name.clone())
+            .or_default()
+            .push((facts, picture));
     }
 
-    fn find(&self, p: &Person) -> Option<&T> {
-        let same_name = self.0.get(&p.name)?;
-        same_name.iter().find(|(o, _)| o.is(p)).map(|(_, t)| t)
+    /// Whether someone of this name already has everything `p` has.
+    fn hold(&self, p: &Person) -> bool {
+        self.0.get(&p.facts.name).is_some_and(|same_name| {
+            same_name.iter().any(|(o, picture)| {
+                p.facts.values.is_subset(&o.values)
+                    && (p.picture.is_none() || p.picture == picture())
+            })
+        })
     }
 }
 
@@ -386,44 +497,67 @@ impl<T> People<T> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Place {
     New,
-    /// The book has this person, under this UID.
+    /// The book has this contact, under this UID: the file's version can be written over it.
     There(String),
-    /// An earlier card of the file is this person.
+    /// A contact of the book has this name and everything the card has.
+    Held,
+    /// An earlier card of the file has this name and everything this one has.
     Again,
 }
 
-/// Where each card of a file stands against the file itself and a book. `book` gives the book's contacts; a card
-/// that has the UID of one of them, or the plain form of it, is that one.
-pub fn places<'a>(cards: &[Incoming], book: impl Iterator<Item = &'a Contact>) -> Vec<Place> {
-    let mut uids = HashSet::new();
-    let mut stored = People(HashMap::new());
-    for c in book {
-        uids.insert(c.uid.as_str());
-        stored.add(Person::of(c), c.uid.as_str());
-    }
-    let mut earlier = People(HashMap::new());
-    cards
+/// Where each card of a file stands against the file itself and a book. `book` gives the book's cards and `picture`
+/// the bytes of a stored one's picture. Only a card with a contact's UID, or the plain form of it, can be written over
+/// that contact, and no contact is written over by two cards.
+pub fn places<'a>(
+    cards: &[Incoming],
+    book: impl Iterator<Item = &'a Card>,
+    picture: impl Fn(&Card) -> Option<Vec<u8>>,
+) -> Vec<Place> {
+    let book: Vec<&Card> = book.collect();
+    let uids: HashSet<&str> = book.iter().map(|c| c.contact().uid.as_str()).collect();
+    let mut claimed = HashSet::new();
+    let mut targets: Vec<Option<String>> = cards
         .iter()
-        .map(|card| {
-            let person = Person::of(Card::parse(&card.text).contact());
-            let by_uid = if uids.contains(card.uid.as_str()) {
-                Some(card.uid.clone())
-            } else {
-                plain_uid(&card.uid).filter(|u| uids.contains(u.as_str()))
-            };
-            let place = if let Some(uid) = by_uid {
-                Place::There(uid)
-            } else if earlier.find(&person).is_some() {
-                Place::Again
-            } else if let Some(uid) = stored.find(&person) {
-                Place::There(uid.to_string())
-            } else {
-                Place::New
-            };
-            earlier.add(person, ());
-            place
+        .map(|c| {
+            (uids.contains(c.uid.as_str()) && claimed.insert(c.uid.clone())).then(|| c.uid.clone())
         })
-        .collect()
+        .collect();
+    for (target, card) in targets.iter_mut().zip(cards) {
+        if target.is_none() {
+            *target = plain_uid(&card.uid)
+                .filter(|u| uids.contains(u.as_str()) && claimed.insert(u.clone()));
+        }
+    }
+
+    let readers: Vec<_> = book
+        .iter()
+        .map(|&c| {
+            let picture = &picture;
+            move || picture(c)
+        })
+        .collect();
+    let mut stored = People(HashMap::new());
+    for (card, read) in book.iter().zip(&readers) {
+        stored.add(Facts::of(card), read);
+    }
+    let parsed: Vec<Card> = cards.iter().map(|c| Card::parse(&c.text)).collect();
+    let pictures: Vec<_> = parsed.iter().map(|c| move || c.photo_bytes()).collect();
+    let mut earlier = People(HashMap::new());
+    let mut out = Vec::with_capacity(cards.len());
+    for ((card, read), target) in parsed.iter().zip(&pictures).zip(targets) {
+        let person = Person {
+            facts: Facts::of(card),
+            picture: read(),
+        };
+        out.push(match target {
+            Some(uid) => Place::There(uid),
+            None if earlier.hold(&person) => Place::Again,
+            None if stored.hold(&person) => Place::Held,
+            None => Place::New,
+        });
+        earlier.add(person.facts, read);
+    }
+    out
 }
 
 /// Text with every line break as LF.
@@ -823,7 +957,7 @@ mod tests {
 
     fn placed(file: &[Incoming], book: &[Incoming]) -> Vec<Place> {
         let book: Vec<Card> = book.iter().map(|c| Card::parse(&c.text)).collect();
-        places(file, book.iter().map(|c| c.contact()))
+        places(file, book.iter(), |c| c.photo_bytes())
     }
 
     fn there(uid: &str) -> Place {
@@ -831,16 +965,16 @@ mod tests {
     }
 
     #[test]
-    fn a_card_is_there_when_the_name_and_a_number_or_address_match() {
+    fn a_card_that_adds_nothing_to_a_namesake_is_left_out() {
         let book = [named(
             "b1",
             "Ann Placeholder",
             "TEL:+1 (555) 010-2030\r\nEMAIL:ann@example.test\r\n",
         )];
         let file = [named("f1", "ann  placeholder", "TEL:1-555-010-2030\r\n")];
-        assert_eq!(placed(&file, &book), [there("b1")]);
+        assert_eq!(placed(&file, &book), [Place::Held]);
         let file = [named("f2", "Ann Placeholder", "EMAIL:Ann@Example.Test\r\n")];
-        assert_eq!(placed(&file, &book), [there("b1")]);
+        assert_eq!(placed(&file, &book), [Place::Held]);
         // Another number and address, or the same ones under another name.
         let file = [
             named(
@@ -854,33 +988,117 @@ mod tests {
     }
 
     #[test]
-    fn a_person_twice_in_one_file_comes_in_once() {
+    fn a_card_that_says_less_than_the_stored_one_is_left_out() {
+        let book = [named(
+            "b1",
+            "Ann Placeholder",
+            "N:Placeholder;Ann;;;\r\nORG:Acme;Sales\r\nTEL:555\r\nCATEGORIES:chess,work\r\n\
+             BDAY:1980-04-02\r\nPHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQ\r\n",
+        )];
         let file = [
-            named("a", "Cas Placeholder", "EMAIL:cas@example.test\r\n"),
             named(
-                "b",
-                "Cas Placeholder",
-                "EMAIL:cas@example.test\r\nTEL:555 1\r\n",
+                "f1",
+                "Ann Placeholder",
+                "CATEGORIES:work\r\nBDAY:19800402\r\n",
             ),
-            // Matches the second card only, which is not kept itself.
-            named("c", "Cas Placeholder", "TEL:5551\r\n"),
-            named("d", "Dee Placeholder", "EMAIL:cas@example.test\r\n"),
+            named(
+                "f2",
+                "Ann Placeholder",
+                "N:Placeholder;Ann\r\nPHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQ\r\n",
+            ),
+            named("f3", "Ann Placeholder", "ORG:Other\r\n"),
         ];
-        assert_eq!(
-            placed(&file, &[]),
-            [Place::New, Place::Again, Place::Again, Place::New]
-        );
+        assert_eq!(placed(&file, &book), [Place::Held, Place::Held, Place::New]);
     }
 
     #[test]
-    fn with_no_number_or_address_the_rest_has_to_agree() {
-        let book = [named("b1", "Ann Placeholder", "ORG:Acme\r\n")];
+    fn replacing_keeps_the_picture_note_and_groups_the_file_does_not_have() {
+        let stored = Card::parse(&card(
+            "VERSION:3.0\r\nUID:a\r\nFN:Old\r\nTEL:1\r\nNOTE:likes tea\r\nCATEGORIES:chess,work\r\n\
+             PHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQ\r\n",
+        ));
+        let file = named("a", "New", "CATEGORIES:work,boat\r\n");
+        assert_eq!(
+            keeping(&stored, &file).text,
+            card(
+                "VERSION:3.0\r\nUID:a\r\nFN:New\r\nPHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQ\r\n\
+                 NOTE:likes tea\r\nCATEGORIES:work,boat,chess\r\n"
+            )
+        );
+        // What the file has of its own wins, and the old phone number goes.
+        let file = named(
+            "a",
+            "New",
+            "NOTE:coffee\r\nCATEGORIES:chess,work\r\nPHOTO;ENCODING=b:AAAA\r\n",
+        );
+        assert_eq!(keeping(&stored, &file), file);
+    }
+
+    #[test]
+    fn a_namesake_with_something_of_its_own_comes_in() {
+        for (stored, new) in [
+            // Father and son: one landline, their own birthday and address.
+            (
+                "TEL:555 0100\r\nBDAY:19500101\r\nEMAIL:old@example.test\r\n",
+                "TEL:555 0100\r\nBDAY:19800101\r\nEMAIL:young@example.test\r\n",
+            ),
+            // A company's main number, and each person's own address.
+            (
+                "ORG:Acme\r\nTEL:555 0100\r\nEMAIL:sales@example.test\r\n",
+                "ORG:Acme\r\nTEL:555 0100\r\nEMAIL:ann@example.test\r\n",
+            ),
+            ("ADR:;;1 First St;;;;\r\n", "ADR:;;9 Ninth St;;;;\r\n"),
+            ("N:Placeholder;Ann;;;\r\n", "N:Placeholder;Ann;;;Jr.\r\n"),
+            ("TEL:555 0100\r\n", "TEL:555 0100\r\nNOTE:met at chess\r\n"),
+            ("TEL:555 0100\r\n", "TEL:555 0100\r\nCATEGORIES:chess\r\n"),
+            (
+                "TEL:555 0100\r\n",
+                "TEL:555 0100\r\nPHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQ\r\n",
+            ),
+        ] {
+            let book = [named("b1", "Ann Placeholder", stored)];
+            let file = [named("f1", "Ann Placeholder", new)];
+            assert_eq!(placed(&file, &book), [Place::New], "{new}");
+        }
+    }
+
+    #[test]
+    fn a_contact_of_the_book_is_written_over_by_one_card_only() {
+        let book = [named("father", "Ann Placeholder", "TEL:555 0100\r\n")];
         let file = [
-            named("f1", "Ann Placeholder", "ORG:Acme\r\n"),
-            named("f2", "Ann Placeholder", "ORG:Other\r\n"),
-            named("f3", "Ann Placeholder", "ORG:Acme\r\nTEL:555\r\n"),
+            named(
+                "son",
+                "Ann Placeholder",
+                "TEL:555 0100\r\nBDAY:19800101\r\n",
+            ),
+            named("father", "Ann Placeholder", "TEL:555 0100\r\n"),
         ];
-        assert_eq!(placed(&file, &book), [there("b1"), Place::New, Place::New]);
+        assert_eq!(placed(&file, &book), [Place::New, there("father")]);
+        // Two UIDs of a file that have one plain form.
+        let book = [named("a-2cb", "Old Name", "TEL:1\r\n")];
+        let file = [
+            named("a,b", "New Name", "TEL:2\r\n"),
+            named("a-2cb", "Other Name", "TEL:3\r\n"),
+        ];
+        assert_eq!(placed(&file, &book), [Place::New, there("a-2cb")]);
+    }
+
+    #[test]
+    fn a_later_card_of_a_file_is_left_out_only_when_it_adds_nothing() {
+        let file = [
+            named("a", "Bo Placeholder", "TEL:555 0100\r\n"),
+            named(
+                "b",
+                "Bo Placeholder",
+                "TEL:555 0100\r\nEMAIL:bo@example.test\r\nNOTE:tea\r\n",
+            ),
+            named("c", "Bo Placeholder", "TEL:(555) 0100\r\n"),
+            named("d", "Bo Placeholder", "EMAIL:BO@example.test\r\n"),
+        ];
+        assert_eq!(
+            placed(&file, &[]),
+            [Place::New, Place::New, Place::Again, Place::Again]
+        );
     }
 
     #[test]

@@ -22,8 +22,10 @@
   be brought back is kept as a draft.
 - The address book on this computer is called **This computer**. New contacts and imports go to your online
   account's book unless you chose otherwise, and the last book chosen in the form is remembered.
-- Importing a file again no longer doubles your contacts: people who are already there, or in the file twice, come in
-  once. The message after an import has **Undo**, which removes what it added.
+- Importing a file again no longer doubles your contacts: a contact that adds nothing to one already there, or to
+  another in the file, is left out. The message after an import has **Undo**, which removes what it added.
+- **Replace with the file's version** only writes over the same contact as before, never over someone with the same
+  name, and keeps the picture, groups and notes the file does not have.
 
 ## 0.2.1 (2026-12-26)
 

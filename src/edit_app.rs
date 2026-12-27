@@ -381,7 +381,11 @@ impl App {
         let Some(book) = decide::new_contact_book(&books, listed, chosen) else {
             return self.toast(fl!("edit-no-book"), 4);
         };
-        self.open(Session::create(&book))
+        let mut s = Session::create(&book);
+        if let crate::state::Nav::Group(g) = &self.state.nav {
+            s.put_in_group(g);
+        }
+        self.open(s)
     }
 
     fn reopen(&mut self, k: Option<Key>) -> Task<Message> {

@@ -186,6 +186,8 @@ pub struct Session {
     pub spot: Option<(Spot, cosmic::widget::Id)>,
     /// Save was pressed with a date that lacks a part: the form says so under it.
     pub asked: bool,
+    /// The card of a new contact as the form opened it, when the app filled something in.
+    blank: Option<Vec<u8>>,
 }
 
 /// A card sent to another book as a copy of the form.
@@ -268,6 +270,7 @@ impl Session {
             copy: None,
             spot: None,
             asked: false,
+            blank: None,
             edit,
             original_text,
         };
@@ -309,6 +312,14 @@ impl Session {
         let mut s = Session::new(book, &uid, true, edit, String::new());
         s.seed_new();
         s
+    }
+
+    /// Puts a new contact in `group`. That alone is nothing to save.
+    pub fn put_in_group(&mut self, group: &str) {
+        self.shown.insert(Opt::Categories);
+        let text = join_groups(&[group.to_string()]);
+        self.set_text(Text::Categories, text);
+        self.blank = Some(self.edit.card().bytes().to_vec());
     }
 
     /// A new contact shows an empty phone and email; one left empty is not saved.
@@ -426,7 +437,9 @@ impl Session {
 
     /// Whether the form differs from the card it began with.
     pub fn changed(&self) -> bool {
-        self.edit.card().bytes() != self.edit.original().bytes()
+        let card = self.edit.card();
+        let began = self.blank.as_deref();
+        card.bytes() != began.unwrap_or_else(|| self.edit.original().bytes())
     }
 
     /// Whether Add or Save is offered: not while saving, and not for a new contact with nothing in it. With a
@@ -908,6 +921,16 @@ mod tests {
             s.spot.as_ref().map(|x| x.0),
             Some(Spot::Entry(ListKind::Addresses, 0))
         );
+    }
+
+    #[test]
+    fn a_new_contact_in_a_group_holds_it_and_waits_for_more() {
+        let mut s = Session::create("b");
+        s.put_in_group("Chess, Friday");
+        assert_eq!(s.edit.form.categories, ["Chess, Friday"]);
+        assert!(!s.changed() && !s.can_save());
+        s.apply(Op::Text(Text::Given, "Anna".into()), now());
+        assert!(s.changed() && s.can_save());
     }
 
     #[test]

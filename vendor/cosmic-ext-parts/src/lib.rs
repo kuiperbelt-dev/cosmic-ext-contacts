@@ -9,3 +9,4 @@ pub mod menus;
 pub mod named;
 pub mod search;
 pub mod sidebar;
+pub use cosmic_ext_new_id as new_id;

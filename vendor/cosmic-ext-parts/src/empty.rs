@@ -56,9 +56,14 @@ impl<M: Clone + 'static> Page<M> {
             .push_maybe((!self.title.is_empty()).then(|| centered(text::title4(self.title))))
             .push_maybe(self.line.map(|l| centered(text::body(l))))
             .push_maybe((!buttons.is_empty()).then(|| {
-                flex_row(buttons)
-                    .spacing(sp.space_xs)
-                    .justify_content(JustifyContent::CENTER)
+                // The row centers its buttons in all the width there is, but calls itself only as wide as up to the
+                // last one: centered by the column as well, they would stand too far right.
+                container(
+                    flex_row(buttons)
+                        .spacing(sp.space_xs)
+                        .justify_content(JustifyContent::CENTER),
+                )
+                .width(Length::Fill)
             }));
         container(body)
             .center_x(Length::Fill)

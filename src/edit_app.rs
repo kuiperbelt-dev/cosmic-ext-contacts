@@ -76,6 +76,8 @@ pub enum EditMsg {
     DiscardDraft(Key),
     Delete,
     UndoDelete(Option<ContactId>),
+    /// Undo on the message of an import.
+    UndoImport(u64),
     DeleteTick,
     DeleteDone(ContactId, eds::DeleteOutcome),
     Undo,
@@ -102,6 +104,12 @@ pub enum Step {
         key: Key,
         name: String,
         text: String,
+    },
+    /// The contacts one import added: undo removes them.
+    Imported {
+        seq: u64,
+        book: String,
+        uids: Vec<String>,
     },
 }
 
@@ -883,6 +891,7 @@ impl App {
             EditMsg::DeleteDone(id, o) => self.delete_done(id, o),
             EditMsg::Undo => self.history_run(false),
             EditMsg::Redo => self.history_run(true),
+            EditMsg::UndoImport(seq) => self.undo_import(seq),
             EditMsg::HistoryDone(seq, o) => self.history_done(seq, o),
             EditMsg::HistoryDeleted(seq, o) => self.history_deleted(seq, o),
             EditMsg::Picture(p) => self.picture_msg(p),

@@ -131,12 +131,14 @@ where
 /// The flag that makes EDS refuse a write when the server's card is newer than the one we hold.
 const FAIL_ON_CONFLICT: u32 = 1;
 
-/// A card write. The cards go one at a time.
+/// A card write.
 pub(crate) enum CardWrite<'a> {
     Create(&'a str),
     Modify(&'a str),
     /// By UID.
     Remove(&'a str),
+    /// Several cards, by UID, in one call.
+    RemoveAll(&'a [&'a str]),
 }
 
 pub(crate) async fn write_call(
@@ -146,10 +148,11 @@ pub(crate) async fn write_call(
     write: CardWrite<'_>,
     limit: Duration,
 ) -> Result<(), Failure> {
-    let (member, item) = match write {
-        CardWrite::Create(c) => ("CreateContacts", c),
-        CardWrite::Modify(c) => ("ModifyContacts", c),
-        CardWrite::Remove(u) => ("RemoveContacts", u),
+    let (member, items) = match write {
+        CardWrite::Create(c) => ("CreateContacts", vec![c]),
+        CardWrite::Modify(c) => ("ModifyContacts", vec![c]),
+        CardWrite::Remove(u) => ("RemoveContacts", vec![u]),
+        CardWrite::RemoveAll(u) => ("RemoveContacts", u.to_vec()),
     };
     with_timeout(
         limit,
@@ -158,7 +161,7 @@ pub(crate) async fn write_call(
             path,
             Some("org.gnome.evolution.dataserver.AddressBook"),
             member,
-            &(vec![item], FAIL_ON_CONFLICT),
+            &(items, FAIL_ON_CONFLICT),
         ),
     )
     .await??;

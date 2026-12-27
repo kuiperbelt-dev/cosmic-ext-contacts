@@ -108,6 +108,12 @@ pub(crate) enum WriteReq {
         seen: String,
         reply: Reply<DeleteOutcome>,
     },
+    /// Removes several cards, however they look now.
+    DeleteAll {
+        book: String,
+        uids: Vec<String>,
+        reply: Reply<DeleteOutcome>,
+    },
     Refresh {
         book: String,
         reply: Reply<Refreshed>,
@@ -119,6 +125,7 @@ impl WriteReq {
         match self {
             WriteReq::Read { book, .. }
             | WriteReq::Delete { book, .. }
+            | WriteReq::DeleteAll { book, .. }
             | WriteReq::Refresh { book, .. } => book,
             WriteReq::Save(s) => &s.book,
         }
@@ -132,7 +139,9 @@ impl WriteReq {
             // Nothing was sent, and a verify has not learned anything: the book is only closed for now.
             WriteReq::Save(s) if s.verify => s.reply.send(SaveOutcome::Unknown { reason }),
             WriteReq::Save(s) => s.reply.send(SaveOutcome::NotSaved { reason }),
-            WriteReq::Delete { reply, .. } => reply.send(DeleteOutcome::Failed { reason }),
+            WriteReq::Delete { reply, .. } | WriteReq::DeleteAll { reply, .. } => {
+                reply.send(DeleteOutcome::Failed { reason })
+            }
             WriteReq::Refresh { reply, .. } => reply.send(Refreshed {
                 clean: false,
                 online: false,
@@ -267,7 +276,57 @@ impl Env {
                 ));
                 reply.send(out);
             }
+            WriteReq::DeleteAll { book, uids, reply } => {
+                let out = self.delete_all(&book, &uids).await;
+                self.log.line(&format!(
+                    "delete of {} finished ok={} ms={}",
+                    uids.len(),
+                    matches!(out, DeleteOutcome::Deleted | DeleteOutcome::AlreadyGone),
+                    started.elapsed().as_millis()
+                ));
+                reply.send(out);
+            }
         }
+    }
+
+    /// Removes the cards of `uids` that are there, in one call, and reads each back. A book that cannot reach its
+    /// server is left alone.
+    async fn delete_all(&self, book: &str, uids: &[String]) -> DeleteOutcome {
+        let failed = |reason: String| DeleteOutcome::Failed { reason };
+        let remote = self.link(book).is_some_and(|(_, l)| l.remote);
+        if remote {
+            let r = self.refresh(book).await;
+            if !r.online {
+                return DeleteOutcome::Offline;
+            }
+            if !r.clean {
+                return failed("not-synced".into());
+            }
+        }
+        let mut there = Vec::new();
+        for uid in uids {
+            match self.read_card(book, uid).await {
+                Ok(Some(_)) => there.push(uid.as_str()),
+                Ok(None) => {}
+                Err(reason) => return failed(reason),
+            }
+        }
+        if there.is_empty() {
+            return DeleteOutcome::AlreadyGone;
+        }
+        let sent = self.write(book, CardWrite::RemoveAll(&there)).await;
+        for uid in &there {
+            match self.read_card(book, uid).await {
+                Ok(None) => {}
+                Ok(Some(_)) => return failed(sent.err().unwrap_or_else(|| "still-there".into())),
+                Err(reason) => return failed(reason),
+            }
+        }
+        // A book that went offline in between only queued the removal.
+        if remote && !self.online(book).await {
+            return failed("went-offline".into());
+        }
+        DeleteOutcome::Deleted
     }
 
     /// Makes the calls a job asks for until it finishes.
@@ -304,7 +363,7 @@ impl Env {
         let kind = match w {
             CardWrite::Create(_) => "create",
             CardWrite::Modify(_) => "modify",
-            CardWrite::Remove(_) => "remove",
+            CardWrite::Remove(_) | CardWrite::RemoveAll(_) => "remove",
         };
         let t = Instant::now();
         let r = write_call(&conn, &link.name, &link.path, w, self.cfg.write_timeout).await;

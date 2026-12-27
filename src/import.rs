@@ -1,10 +1,10 @@
 //! Reading a vCard file a person chose: splitting it into cards and making each safe to hand to EDS. The file is
 //! untrusted: its size and card count are capped, and a card cannot point the app at a file on this computer.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use contacts_core::{Card, Contact, NameSource, NoPhotos, Prop, card_for_eds, repair};
+use contacts_core::{Card, Contact, NameSource, NoPhotos, Prop, card_for_eds, fold, repair};
 
 use crate::share::{card_text_as, escaped};
 
@@ -326,6 +326,104 @@ pub fn replacement(existing: &Card, incoming: &Incoming) -> String {
 
 fn digits(s: &str) -> String {
     s.chars().filter(char::is_ascii_digit).collect()
+}
+
+/// What tells that two cards are the same person: the name, and a phone number or an email address they share.
+/// Cards with no number and no address must agree in company, birthday and notes too.
+struct Person {
+    name: String,
+    phones: HashSet<String>,
+    emails: HashSet<String>,
+    rest: String,
+}
+
+impl Person {
+    fn of(c: &Contact) -> Person {
+        let words: Vec<_> = c.display_name.split_whitespace().collect();
+        Person {
+            name: fold(&words.join(" ")),
+            phones: (c.phones.iter())
+                .map(|p| digits(&p.value))
+                .filter(|d| !d.is_empty())
+                .collect(),
+            emails: (c.emails.iter())
+                .map(|e| e.value.trim().to_lowercase())
+                .filter(|e| !e.is_empty())
+                .collect(),
+            rest: format!(
+                "{}\n{:?}\n{}",
+                c.organization.name.trim(),
+                c.birthday,
+                one_line_end(c.notes.trim())
+            ),
+        }
+    }
+
+    /// The same person, among two of the same name.
+    fn is(&self, other: &Person) -> bool {
+        if self.phones.is_empty() && self.emails.is_empty() {
+            return other.phones.is_empty() && other.emails.is_empty() && self.rest == other.rest;
+        }
+        !self.phones.is_disjoint(&other.phones) || !self.emails.is_disjoint(&other.emails)
+    }
+}
+
+/// People by name, each with what is kept about them.
+struct People<T>(HashMap<String, Vec<(Person, T)>>);
+
+impl<T> People<T> {
+    fn add(&mut self, p: Person, kept: T) {
+        self.0.entry(p.name.clone()).or_default().push((p, kept));
+    }
+
+    fn find(&self, p: &Person) -> Option<&T> {
+        let same_name = self.0.get(&p.name)?;
+        same_name.iter().find(|(o, _)| o.is(p)).map(|(_, t)| t)
+    }
+}
+
+/// Where one card of a file stands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Place {
+    New,
+    /// The book has this person, under this UID.
+    There(String),
+    /// An earlier card of the file is this person.
+    Again,
+}
+
+/// Where each card of a file stands against the file itself and a book. `book` gives the book's contacts; a card
+/// that has the UID of one of them, or the plain form of it, is that one.
+pub fn places<'a>(cards: &[Incoming], book: impl Iterator<Item = &'a Contact>) -> Vec<Place> {
+    let mut uids = HashSet::new();
+    let mut stored = People(HashMap::new());
+    for c in book {
+        uids.insert(c.uid.as_str());
+        stored.add(Person::of(c), c.uid.as_str());
+    }
+    let mut earlier = People(HashMap::new());
+    cards
+        .iter()
+        .map(|card| {
+            let person = Person::of(Card::parse(&card.text).contact());
+            let by_uid = if uids.contains(card.uid.as_str()) {
+                Some(card.uid.clone())
+            } else {
+                plain_uid(&card.uid).filter(|u| uids.contains(u.as_str()))
+            };
+            let place = if let Some(uid) = by_uid {
+                Place::There(uid)
+            } else if earlier.find(&person).is_some() {
+                Place::Again
+            } else if let Some(uid) = stored.find(&person) {
+                Place::There(uid.to_string())
+            } else {
+                Place::New
+            };
+            earlier.add(person, ());
+            place
+        })
+        .collect()
 }
 
 /// Text with every line break as LF.
@@ -712,5 +810,78 @@ mod tests {
             "{text}"
         );
         assert!(!text.to_uppercase().contains("X-CUSTOM"));
+    }
+
+    fn named(uid: &str, name: &str, lines: &str) -> Incoming {
+        let text = format!(
+            "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:{uid}\r\nFN:{name}\r\n{lines}END:VCARD\r\n"
+        );
+        Incoming {
+            uid: uid.into(),
+            text,
+        }
+    }
+
+    fn placed(file: &[Incoming], book: &[Incoming]) -> Vec<Place> {
+        let book: Vec<Card> = book.iter().map(|c| Card::parse(&c.text)).collect();
+        places(file, book.iter().map(|c| c.contact()))
+    }
+
+    fn there(uid: &str) -> Place {
+        Place::There(uid.into())
+    }
+
+    #[test]
+    fn a_card_is_there_when_the_name_and_a_number_or_address_match() {
+        let book = [named(
+            "b1",
+            "Ann Placeholder",
+            "TEL:+1 (555) 010-2030\r\nEMAIL:ann@example.test\r\n",
+        )];
+        let file = [
+            named("f1", "ann  placeholder", "TEL:1-555-010-2030\r\n"),
+        ];
+        assert_eq!(placed(&file, &book), [there("b1")]);
+        let file = [named("f2", "Ann Placeholder", "EMAIL:Ann@Example.Test\r\n")];
+        assert_eq!(placed(&file, &book), [there("b1")]);
+        // Another number and address, or the same ones under another name.
+        let file = [
+            named("f3", "Ann Placeholder", "TEL:+1 555 999 9999\r\nEMAIL:a2@example.test\r\n"),
+            named("f4", "Bo Placeholder", "TEL:+1 555 010 2030\r\n"),
+        ];
+        assert_eq!(placed(&file, &book), [Place::New, Place::New]);
+    }
+
+    #[test]
+    fn a_person_twice_in_one_file_comes_in_once() {
+        let file = [
+            named("a", "Cas Placeholder", "EMAIL:cas@example.test\r\n"),
+            named("b", "Cas Placeholder", "EMAIL:cas@example.test\r\nTEL:555 1\r\n"),
+            // Matches the second card only, which is not kept itself.
+            named("c", "Cas Placeholder", "TEL:5551\r\n"),
+            named("d", "Dee Placeholder", "EMAIL:cas@example.test\r\n"),
+        ];
+        assert_eq!(
+            placed(&file, &[]),
+            [Place::New, Place::Again, Place::Again, Place::New]
+        );
+    }
+
+    #[test]
+    fn with_no_number_or_address_the_rest_has_to_agree() {
+        let book = [named("b1", "Ann Placeholder", "ORG:Acme\r\n")];
+        let file = [
+            named("f1", "Ann Placeholder", "ORG:Acme\r\n"),
+            named("f2", "Ann Placeholder", "ORG:Other\r\n"),
+            named("f3", "Ann Placeholder", "ORG:Acme\r\nTEL:555\r\n"),
+        ];
+        assert_eq!(placed(&file, &book), [there("b1"), Place::New, Place::New]);
+    }
+
+    #[test]
+    fn a_uid_of_the_book_wins_over_the_name() {
+        let book = [named("a-2cb", "Old Name", "TEL:1\r\n")];
+        let file = [named("a,b", "New Name", "TEL:2\r\n")];
+        assert_eq!(placed(&file, &book), [there("a-2cb")]);
     }
 }

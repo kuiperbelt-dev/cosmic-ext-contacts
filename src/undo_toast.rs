@@ -15,6 +15,8 @@ pub enum About {
     Delete(ContactId),
     /// A form closed with changes, by the number it was set aside under.
     Form(u64),
+    /// An import, by the number its step has in the history.
+    Import(u64),
 }
 
 #[derive(Default)]

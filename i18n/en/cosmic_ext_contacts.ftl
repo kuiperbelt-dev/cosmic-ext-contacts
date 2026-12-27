@@ -277,9 +277,21 @@ import-stop = Stop
 import-old-cards = Old cards in { $file }
 import-stopped-title = Import stopped
 import-failed-title = Not everything was imported
-import-added = Added: { $count }
-import-updated = Replaced: { $count }
-import-skipped = Skipped, already exist: { $count }
+import-added = { $count ->
+    [one] Added 1 contact
+   *[other] Added { $count } contacts
+}
+import-twice = { $count ->
+    [one] 1 is in the file twice and comes in once.
+   *[other] { $count } are in the file twice and come in once.
+}
+import-removed = { $count ->
+    [one] Removed 1 contact
+   *[other] Removed { $count } contacts
+}
+import-remove-failed = Could not remove the imported contacts
+import-updated = Replaced { $count }
+import-skipped = { $count } already there
 import-failed = Could not be saved: { $count } ({ $names })
 import-failed-more = Not saved: { $count } ({ $names } and { $more } more)
 import-lost = { $book } could not be reached.

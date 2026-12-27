@@ -203,6 +203,35 @@ fn a_card_that_changed_on_the_server_is_not_deleted() {
 }
 
 #[test]
+fn several_cards_are_removed_in_one_go_and_the_others_stay() {
+    let f = Fixture::new();
+    let gone = vec![UID.to_string(), "rig-dav-00002".into(), "no-such".into()];
+    assert_eq!(
+        recv(&f.s.handle.delete_all(DAV, gone.clone()), 120),
+        DeleteOutcome::Deleted
+    );
+    assert_eq!(f.rig.server_card("book", UID), None);
+    assert_eq!(f.rig.server_card("book", "rig-dav-00002"), None);
+    assert!(f.rig.server_card("book", "rig-dav-00003").is_some());
+    assert_eq!(
+        recv(&f.s.handle.delete_all(DAV, gone), 120),
+        DeleteOutcome::AlreadyGone
+    );
+}
+
+#[test]
+fn several_cards_are_not_removed_while_offline() {
+    let mut f = Fixture::new();
+    f.go_offline();
+    assert_eq!(
+        recv(&f.s.handle.delete_all(DAV, vec![UID.into()]), 120),
+        DeleteOutcome::Offline
+    );
+    assert!(f.rig.server_card("book", UID).is_some());
+    assert!(recv(&f.s.handle.read_card(DAV, UID), 30).unwrap().is_some());
+}
+
+#[test]
 fn a_delete_while_offline_is_refused_and_never_queued() {
     let mut f = Fixture::new();
     let seen = f.card(DAV, UID);

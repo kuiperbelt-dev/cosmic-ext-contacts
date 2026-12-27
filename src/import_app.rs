@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use contacts_core::{Card, ContactId};
+use contacts_core::{Card, ContactId, Row, Scope};
 use cosmic::app::Task;
 use cosmic::iced::Length;
 use cosmic::widget::{self, button, text};
@@ -14,12 +14,13 @@ use eds::SaveOutcome;
 
 use crate::app::{App, Message};
 use crate::decide::default_book;
-use crate::edit_app::{await_save, read_link};
+use crate::edit_app::{EditMsg, Step, await_save, read_link};
 use crate::fl;
 use crate::form_row::radio;
-use crate::import::{self, ImportError, Parsed};
+use crate::import::{self, ImportError, Parsed, Place};
 use crate::layers::{focus_primary, primary};
 use crate::share::card_text;
+use crate::undo_toast::About;
 
 #[derive(Clone, Debug)]
 pub enum ImportMsg {
@@ -73,6 +74,10 @@ pub struct Import {
     books: Vec<String>,
     book: usize,
     update: bool,
+    /// Where each card stands against the chosen book.
+    places: Vec<Place>,
+    /// The UIDs of the contacts this import added, which Undo removes.
+    added: Vec<String>,
     stage: Stage,
     /// The card being saved, or the next one.
     next: usize,
@@ -96,6 +101,9 @@ pub struct Import {
 const BOOK_WAITS: u32 = 60;
 const SERVER_WAITS: u32 = 10;
 const WAIT: Duration = Duration::from_millis(500);
+
+/// How long the result offers Undo.
+const UNDO_WAIT: Duration = Duration::from_secs(15);
 
 /// How many failed cards the result names.
 const NAMED: usize = 5;
@@ -253,6 +261,16 @@ impl App {
             .collect()
     }
 
+    /// Where each card of a file stands against `book`. A contact that waits to be deleted is not there.
+    fn places_in(&self, parsed: &Parsed, book: &str) -> Vec<Place> {
+        let rows = self.state.directory().rows(Scope::Book(book));
+        let contacts = rows.into_iter().filter_map(|r| match r {
+            Row::Contact(e) if !self.state.is_hidden(e.id()) => Some(e.contact()),
+            _ => None,
+        });
+        import::places(&parsed.cards, contacts)
+    }
+
     pub(crate) fn import_msg(&mut self, m: ImportMsg) -> Task<Message> {
         match m {
             ImportMsg::Read(None) => {}
@@ -278,7 +296,10 @@ impl App {
                     return self.toast(fl!("import-no-book"), 5);
                 };
                 let book = books.iter().position(|u| *u == chosen).unwrap_or(0);
+                let places = self.places_in(&parsed, &books[book]);
                 self.import = Some(Import {
+                    places,
+                    added: Vec::new(),
                     file,
                     parsed,
                     names,
@@ -300,10 +321,14 @@ impl App {
             }
             ImportMsg::Book(i) => {
                 self.ed.menu = None;
-                if let Some(imp) = &mut self.import
+                if let Some(imp) = &self.import
                     && i < imp.books.len()
                 {
-                    imp.book = i;
+                    let places = self.places_in(&imp.parsed, &imp.books[i]);
+                    if let Some(imp) = &mut self.import {
+                        imp.book = i;
+                        imp.places = places;
+                    }
                 }
             }
             ImportMsg::Update(v) => {
@@ -312,9 +337,15 @@ impl App {
                 }
             }
             ImportMsg::Start => {
-                if let Some(imp) = &mut self.import
+                if let Some(imp) = &self.import
                     && imp.stage == Stage::Confirm
                 {
+                    // The book may have changed while the dialog was up.
+                    let places = self.places_in(&imp.parsed, &imp.books[imp.book]);
+                    let Some(imp) = &mut self.import else {
+                        return Task::none();
+                    };
+                    imp.places = places;
                     imp.stage = Stage::Running { stopping: false };
                     return Task::batch([self.import_next(), focus_primary()]);
                 }
@@ -341,7 +372,13 @@ impl App {
                         return self.import_next();
                     }
                     After::Stored if imp.replacing => imp.counts.updated += 1,
-                    After::Stored => imp.counts.added += 1,
+                    After::Stored => {
+                        imp.counts.added += 1;
+                        if let SaveOutcome::Saved { card } | SaveOutcome::WaitingToSync { card } = &o
+                        {
+                            imp.added.push(Card::parse(card).contact().uid.clone());
+                        }
+                    }
                     After::Failed => imp.fail(self.state.config.name_order),
                 }
                 imp.waits = 0;
@@ -366,8 +403,13 @@ impl App {
                 }
             }
             ImportMsg::Close => {
-                self.import = None;
                 self.ed.menu = None;
+                // A result that stayed on screen has been read; the message after it is for Undo.
+                let line = self.import.as_ref().and_then(|i| {
+                    matches!(i.stage, Stage::Done(_) if !i.added.is_empty())
+                        .then(|| fl!("import-added", count = i.counts.added))
+                });
+                return self.finish_import(line);
             }
         }
         Task::none()
@@ -390,14 +432,27 @@ impl App {
                     .get(&ContactId::new(&book, uid))
                     .map(|e| e.card())
             };
-            // An earlier import may have stored the card under its plain UID.
-            let plain = import::plain_uid(&card.uid);
-            let (existing, stored_plain) = match (own(&card.uid), plain.as_deref().and_then(own)) {
-                (None, Some(c)) => (Some(c), true),
-                (c, _) => (c, false),
+            let there = match &imp.places[imp.next] {
+                Place::Again => {
+                    imp.counts.skipped += 1;
+                    imp.next += 1;
+                    continue;
+                }
+                Place::There(uid) => own(uid).map(|c| (c, uid.clone())),
+                Place::New => None,
             };
-            let renamed = plain
-                .filter(|_| stored_plain || imp.renamed == Some(imp.next))
+            let plain = import::plain_uid(&card.uid);
+            // A send that was cut off may have stored it all the same.
+            let there = there
+                .or_else(|| own(&card.uid).map(|c| (c, card.uid.clone())))
+                .or_else(|| {
+                    let uid = plain.clone()?;
+                    own(&uid).map(|c| (c, uid))
+                });
+            let (existing, stored_uid) = there.unzip();
+            let renamed = stored_uid
+                .filter(|uid| *uid != card.uid)
+                .or_else(|| plain.filter(|_| imp.renamed == Some(imp.next)))
                 .map(|uid| card.renamed(&uid));
             let card = renamed.as_ref().unwrap_or(card);
             imp.replacing = existing.is_some();
@@ -467,10 +522,40 @@ impl App {
         if end == End::Stopped {
             lines.insert(0, fl!("import-stopped-title"));
         }
+        self.finish_import(Some(lines.join(" · ")))
+    }
+
+    /// Lets the import go. What it added is one step that Undo takes back, offered with `message`.
+    fn finish_import(&mut self, message: Option<String>) -> Task<Message> {
+        let Some(imp) = self.import.take() else {
+            return Task::none();
+        };
         // The path of the old cards takes longer to read.
         let secs = if imp.backup.is_some() { 15 } else { 6 };
-        self.import = None;
-        self.toast(lines.join(" · "), secs)
+        if imp.added.is_empty() {
+            return match message {
+                Some(text) => self.toast(text, secs),
+                None => Task::none(),
+            };
+        }
+        self.ed.seq += 1;
+        let seq = self.ed.seq;
+        self.ed.history.record(Step::Imported {
+            seq,
+            book: imp.books[imp.book].clone(),
+            uids: imp.added,
+        });
+        let Some(text) = message else {
+            return Task::none();
+        };
+        let toast = self.undo_toasts.toast(
+            About::Import(seq),
+            text,
+            fl!("edit-undo"),
+            Message::Edit(EditMsg::UndoImport(seq)),
+            UNDO_WAIT,
+        );
+        self.toasts.push(toast).map(cosmic::Action::App)
     }
 
     /// Escape on the import dialog: leave it, or stop a running import.
@@ -521,22 +606,15 @@ impl App {
         let total = imp.parsed.cards.len();
         Some(match imp.stage {
             Stage::Confirm => {
-                let book = &imp.books[imp.book];
-                let there = imp
-                    .parsed
-                    .cards
-                    .iter()
-                    .filter(|card| {
-                        let has = |uid: &str| {
-                            let id = ContactId::new(book, uid);
-                            self.state.directory().get(&id).is_some()
-                        };
-                        has(&card.uid) || import::plain_uid(&card.uid).is_some_and(|u| has(&u))
-                    })
-                    .count();
+                let count = |p: fn(&Place) -> bool| imp.places.iter().filter(|x| p(x)).count();
+                let there = count(|p| matches!(p, Place::There(_)));
+                let again = count(|p| *p == Place::Again);
                 let mut found = vec![fl!("import-found", count = total)];
                 if imp.parsed.unreadable > 0 {
                     found.push(fl!("import-unreadable", count = imp.parsed.unreadable));
+                }
+                if again > 0 {
+                    found.push(fl!("import-twice", count = again));
                 }
                 let mut body = lines(found)
                     .spacing(sp.space_xs)

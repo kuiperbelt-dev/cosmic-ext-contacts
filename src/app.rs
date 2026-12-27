@@ -24,7 +24,7 @@ use eds::Event;
 use crate::accounts;
 use crate::actions::{Handlers, Launch};
 use crate::card::{self, CardView};
-use crate::edit_app::{EditHost, EditMsg};
+use crate::edit_app::{EditHost, EditMsg, Step};
 use crate::fl;
 use crate::layers::Top;
 use crate::layout::{self, Divider, Layout, Pane, Zone};
@@ -980,6 +980,9 @@ impl App {
             .retire(&mut self.toasts, |about| match about {
                 About::Delete(id) => ed.deletes.hides(id),
                 About::Form(n) => ed.can_take_back(*n, now),
+                About::Import(n) => ed
+                    .history
+                    .has_undo(|s| matches!(s, Step::Imported { seq, .. } if seq == n)),
             });
     }
 

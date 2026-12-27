@@ -132,12 +132,60 @@ impl App {
         } else {
             self.ed.history.take_undo()
         };
-        let Some(step) = step else {
+        match step {
+            Some(step) => self.run_step(redo, step),
+            None => Task::none(),
+        }
+    }
+
+    pub(crate) fn undo_import(&mut self, import: u64) -> Task<Message> {
+        if self.ed.history_job.is_some() {
             return Task::none();
-        };
+        }
+        let step = self
+            .ed
+            .history
+            .take_undo_where(|s| matches!(s, Step::Imported { seq, .. } if *seq == import));
+        match step {
+            Some(step) => self.run_step(false, step),
+            None => Task::none(),
+        }
+    }
+
+    fn run_step(&mut self, redo: bool, step: Step) -> Task<Message> {
         self.ed.seq += 1;
         let seq = self.ed.seq;
         match step {
+            Step::Imported {
+                seq: import,
+                book,
+                uids,
+            } => {
+                let offline = self
+                    .state
+                    .book(&book)
+                    .is_some_and(|b| b.book.status == eds::Status::Offline);
+                let rx = (!offline).then(|| self.eds.delete_all(&book, uids.clone()));
+                let step = Step::Imported {
+                    seq: import,
+                    book,
+                    uids,
+                };
+                let Some(rx) = rx else {
+                    self.restore_step(redo, step);
+                    return self.toast(fl!("toast-delete-offline"), 6);
+                };
+                self.ed.history_job = Some(HistoryJob {
+                    seq,
+                    redo,
+                    step,
+                    edit: None,
+                });
+                cosmic::task::future(async move {
+                    let o = rx.recv().await.unwrap_or(DeleteOutcome::Interrupted);
+                    Message::Edit(EditMsg::HistoryDeleted(seq, o))
+                })
+            }
             Step::Edit { key, name, undo } => {
                 let id = ContactId::new(&key.0, &key.1);
                 let Some(current) = self.state.directory().get(&id).map(|e| e.card().clone())
@@ -258,7 +306,24 @@ impl App {
         let Some(job) = self.ed.history_job.take_if(|j| j.seq == seq) else {
             return Task::none();
         };
-        if matches!(o, DeleteOutcome::Deleted | DeleteOutcome::AlreadyGone) {
+        let done = matches!(o, DeleteOutcome::Deleted | DeleteOutcome::AlreadyGone);
+        if let Step::Imported { uids, .. } = &job.step {
+            // Importing the file again is the way back, so there is nothing to redo.
+            let count = uids.len();
+            return if done {
+                self.toast(fl!("import-removed", count = count), 4)
+            } else {
+                let offline = o == DeleteOutcome::Offline;
+                self.restore_step(job.redo, job.step);
+                let text = if offline {
+                    fl!("toast-delete-offline")
+                } else {
+                    fl!("import-remove-failed")
+                };
+                self.toast(text, 6)
+            };
+        }
+        if done {
             self.ed.history.done_undo(job.step);
             self.toast(fl!("toast-undone"), 3)
         } else {
@@ -296,6 +361,21 @@ impl App {
                 book: key.0.clone(),
                 seen: text.clone(),
             });
+        }
+        if let Some(HistoryJob {
+            step: Step::Imported { book, uids, .. },
+            ..
+        }) = &self.ed.history_job
+        {
+            for uid in uids {
+                let id = ContactId::new(book, uid);
+                if let Some(e) = self.state.directory().get(&id) {
+                    deletes.push(Delete {
+                        book: book.clone(),
+                        seen: text_of(e.card()),
+                    });
+                }
+            }
         }
         if !deletes.is_empty()
             && let Err(e) = hand_over(&deletes)

@@ -188,6 +188,20 @@ impl Handle {
         rx
     }
 
+    /// Removes several cards of a book in one go, whatever they hold now: for taking back an import. Refused, never
+    /// queued, when the book is offline.
+    pub fn delete_all(&self, book: &str, uids: Vec<String>) -> Receiver<DeleteOutcome> {
+        let (reply, rx) = writer::Reply::new();
+        let _ = self
+            .commands
+            .try_send(Command::Write(writer::WriteReq::DeleteAll {
+                book: book.to_string(),
+                uids,
+                reply,
+            }));
+        rx
+    }
+
     /// Reads one card from EDS. `Ok(None)` means there is no such card.
     pub fn read_card(&self, book: &str, uid: &str) -> Receiver<Result<Option<String>, String>> {
         let (reply, rx) = writer::Reply::new();

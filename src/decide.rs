@@ -342,6 +342,16 @@ impl<T> History<T> {
         }
     }
 
+    /// Takes the newest step `pick` chooses, also from under later ones.
+    pub fn take_undo_where(&mut self, pick: impl Fn(&T) -> bool) -> Option<T> {
+        let i = self.undo.iter().rposition(pick)?;
+        Some(self.undo.remove(i))
+    }
+
+    pub fn has_undo(&self, pick: impl Fn(&T) -> bool) -> bool {
+        self.undo.iter().any(pick)
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
@@ -698,6 +708,21 @@ mod tests {
         assert!(h.can_redo());
         h.record(2);
         assert!(!h.can_redo());
+    }
+
+    #[test]
+    fn one_step_can_be_taken_from_under_later_ones() {
+        let mut h = History::default();
+        for s in ["import", "edit", "another"] {
+            h.record(s);
+        }
+        assert!(h.has_undo(|s| *s == "import"));
+        assert_eq!(h.take_undo_where(|s| *s == "import"), Some("import"));
+        assert!(!h.has_undo(|s| *s == "import"));
+        assert_eq!(h.take_undo_where(|s| *s == "import"), None);
+        assert_eq!(h.take_undo(), Some("another"));
+        assert_eq!(h.take_undo(), Some("edit"));
+        assert_eq!(h.take_undo(), None);
     }
 
     #[test]

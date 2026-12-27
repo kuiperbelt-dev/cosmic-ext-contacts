@@ -1095,6 +1095,9 @@ impl App {
                     return self.dialog_key(top, &key, captured);
                 }
                 let editing = self.ed.session.is_some();
+                if matches!(key, Key::Named(Named::Enter)) && !editing && modifiers.is_empty() {
+                    self.state.open_hit();
+                }
                 if matches!(key, Key::Named(Named::Enter))
                     && !captured
                     && !editing

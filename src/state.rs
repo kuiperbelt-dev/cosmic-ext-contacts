@@ -674,27 +674,38 @@ impl State {
         moved.then_some(0.0)
     }
 
-    /// Sets the search text. A new search starts at the top and selects its best hit unless the selected contact
-    /// is among the hits.
+    /// Brings the open contact into view from the top of a list just made: no movement when its row shows there,
+    /// else the row in the upper third of the view.
+    fn show_selected(&mut self) -> Option<f32> {
+        let i = self.lines.position(self.selected.as_ref()?)?;
+        self.lines.reveal(i, 0.0, self.view_h)?;
+        let y =
+            (self.lines.top(i) - self.view_h / 3.0).clamp(0.0, self.lines.max_offset(self.view_h));
+        self.offset = y;
+        self.scroll_owed = true;
+        Some(y)
+    }
+
+    /// Enter in a search of a narrow window shows the card of the hit.
+    pub fn open_hit(&mut self) {
+        if self.layout == Layout::Narrow && !self.query.trim().is_empty() && self.selected.is_some() {
+            self.pane = Pane::Card;
+            self.zone = Zone::Card;
+        }
+    }
+
+    /// Sets the search text. A search shows the top of its hits with the best one selected; clearing it shows the
+    /// selected contact in the whole list.
     pub fn set_query(&mut self, q: &str) -> Outcome {
         self.pending_show = None;
         self.query = q.to_string();
         self.typed.clear();
         let mut scroll = self.reset_view();
-        if !self.query.trim().is_empty() {
-            let keep = self
-                .selected
-                .as_ref()
-                .is_some_and(|s| self.lines.contains(s));
-            if !keep {
-                self.selected = self.lines.first_contact().and_then(|i| self.contact_at(i));
-                self.card_gone = false;
-            }
-            if let Some(s) = self.selected.clone()
-                && let Some(i) = self.lines.position(&s)
-            {
-                scroll = self.reveal(i).or(scroll);
-            }
+        if self.query.trim().is_empty() {
+            scroll = self.show_selected().or(scroll);
+        } else {
+            self.selected = self.lines.first_contact().and_then(|i| self.contact_at(i));
+            self.card_gone = false;
         }
         Outcome {
             scroll,
@@ -720,7 +731,7 @@ impl State {
             self.selected = None;
             self.card_gone = false;
         }
-        scroll
+        self.show_selected().or(scroll)
     }
 
     /// Changes the sort order. The list starts again at the top, with the selected contact kept in view.

@@ -153,15 +153,32 @@ fn a_search_without_hits_says_so_and_clearing_it_restores_the_list() {
 }
 
 #[test]
-fn a_search_selects_its_best_hit_unless_the_selection_is_among_the_hits() {
+fn a_search_selects_its_first_hit_whatever_was_selected() {
     let mut s = loaded();
     s.set_query("bo");
     assert_eq!(s.selected(), Some(&id("p", "c")));
-    s.select(id("p", "b"), false);
+    // Boris is among the hits for "b" too, but Bea heads them.
     s.set_query("b");
     assert_eq!(s.selected(), Some(&id("p", "b")));
     s.set_query("carl");
     assert_eq!(s.selected(), Some(&id("w", "d")));
+}
+
+#[test]
+fn clearing_a_search_scrolls_to_the_open_contact() {
+    let mut s = long_list();
+    s.set_query("Name150");
+    assert_eq!(s.selected(), Some(&id("p", "u150")));
+    assert_eq!(s.offset, 0.0);
+    let scroll = s.set_query("").scroll;
+    assert_eq!(scroll, Some(s.offset));
+    let row = s.lines().position(&id("p", "u150")).unwrap();
+    let top = s.lines().top(row);
+    assert!(top > s.offset && top < s.offset + s.view_h, "{top} {}", s.offset);
+    // A contact near the top needs no scrolling.
+    s.set_query("Name001");
+    s.set_query("");
+    assert_eq!(s.offset, 0.0);
 }
 
 #[test]

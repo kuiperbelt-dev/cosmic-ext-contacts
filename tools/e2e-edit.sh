@@ -236,6 +236,21 @@ if want delete; then
     expect 'pending_deletes=0' "the wait ends"
     sleep 2
     check "the book lost the card" test "$(count_cards $BOOK)" = "$((n0 - 1))"
+    total=$(grep ' state ' "$LOG" | tail -1 | grep -o ' rows=[0-9]*' | cut -d= -f2)
+    one_gone="rows=$((total - 1)) .*selected=true .*pending_deletes=1( |\$)"
+    # A key held well past the start of its repeat.
+    vdesk sh wtype -P Delete -s 1500 -p Delete > /dev/null; sleep 0.8
+    expect "$one_gone" "a held Delete deletes one contact"
+    chord ctrl z
+    expect 'pending_deletes=0' "which Ctrl+Z brings back"
+    pointer_start
+    vi "move 1000 77"; vi "move 1006 77"; sleep 0.3
+    vi down; vi up; sleep 0.1; vi down; vi up; sleep 0.8
+    expect "$one_gone" "a double click on Delete deletes one contact"
+    shotn 06-double-click
+    chord ctrl z
+    expect 'pending_deletes=0' "which Ctrl+Z brings back too"
+    exec 9>&-
     stop_app
 fi
 
@@ -575,7 +590,7 @@ if want import; then
     shotn 23-import-replace
     tab 2
     keys Return
-    imported 0 4 0 "Replace writes the file's version over the cards there already"
+    imported 0 1 3 "Replace writes the file's version over the same contact and leaves the others"
     card $BOOK $UIDI > "$WORK/after.vcf"
     check "the card holds the file's version" grep -q '^FN:Replaced Person' "$WORK/after.vcf"
     check "the old card was kept" bash -c "grep -q '^UID:$UIDI' '$RIG'/state/cosmic-ext-contacts/replaced-*.vcf"

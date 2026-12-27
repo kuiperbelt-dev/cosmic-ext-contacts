@@ -75,6 +75,8 @@ pub enum EditMsg {
     Reopen(Option<Key>),
     DiscardDraft(Key),
     Delete,
+    /// The card's Delete button, which a double click or a held Enter presses again on the next contact.
+    DeleteButton,
     UndoDelete(Option<ContactId>),
     /// Undo on the message of an import.
     UndoImport(u64),
@@ -899,6 +901,13 @@ impl App {
                 }
             }
             EditMsg::Delete => self.delete_selected(),
+            EditMsg::DeleteButton => {
+                if crate::decide::delete_press_counts(&mut self.ed.delete_press, Instant::now()) {
+                    self.delete_selected()
+                } else {
+                    Task::none()
+                }
+            }
             EditMsg::UndoDelete(id) => self.undo_delete(id),
             EditMsg::DeleteTick => self.delete_tick(),
             EditMsg::DeleteDone(id, o) => self.delete_done(id, o),

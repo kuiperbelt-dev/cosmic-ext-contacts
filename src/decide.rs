@@ -379,6 +379,21 @@ impl<T> History<T> {
 /// How long the toast, and so the wait before the real delete, lasts.
 pub const DELETE_WAIT: Duration = Duration::from_secs(10);
 
+/// A press of a card's Delete button this soon after the one before is the same double click or held key: the next
+/// contact's button is where the pressed one was. It is longer than the wait before a key starts to repeat.
+const DELETE_AGAIN: Duration = Duration::from_millis(700);
+
+/// Whether this press of the Delete button deletes. Every press starts the wait again, so a held key stays one.
+pub fn delete_press_counts(last: &mut Option<Instant>, now: Instant) -> bool {
+    last.replace(now)
+        .is_none_or(|before| now.duration_since(before) >= DELETE_AGAIN)
+}
+
+/// A key held down sends itself again and again. None of those deletes anything.
+pub fn is_held_delete(named_delete: bool, repeat: bool) -> bool {
+    named_delete && repeat
+}
+
 #[derive(Clone, Debug)]
 pub struct Pending<T> {
     pub id: ContactId,
@@ -775,6 +790,30 @@ mod tests {
         assert_eq!(h.take_undo(), Some("another"));
         assert_eq!(h.take_undo(), Some("edit"));
         assert_eq!(h.take_undo(), None);
+    }
+
+    #[test]
+    fn a_double_click_or_a_held_key_on_the_delete_button_deletes_one() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut last = None;
+        assert!(delete_press_counts(&mut last, at(0)));
+        assert!(!delete_press_counts(&mut last, at(120)), "double click");
+        // A held key: it starts to repeat after 600 ms and then every 40 ms.
+        assert!(!delete_press_counts(&mut last, at(720)));
+        assert!(!delete_press_counts(&mut last, at(760)));
+        assert!(!delete_press_counts(&mut last, at(1400)));
+        assert!(
+            delete_press_counts(&mut last, at(2200)),
+            "a press of its own"
+        );
+    }
+
+    #[test]
+    fn a_repeat_of_the_delete_key_is_ignored() {
+        assert!(is_held_delete(true, true));
+        assert!(!is_held_delete(true, false));
+        assert!(!is_held_delete(false, true), "arrows repeat");
     }
 
     #[test]

@@ -24,6 +24,7 @@ use eds::Event;
 use crate::accounts;
 use crate::actions::{Handlers, Launch};
 use crate::card::{self, CardView};
+use crate::decide::is_held_delete;
 use crate::edit_app::{EditHost, EditMsg, Step};
 use crate::fl;
 use crate::layers::Top;
@@ -858,8 +859,12 @@ impl Application for App {
                     physical_key,
                     modifiers,
                     text,
+                    repeat,
                     ..
                 }) => {
+                    if is_held_delete(matches!(key, Key::Named(Named::Delete)), repeat) {
+                        return None;
+                    }
                     // A character a text field took is not ours.
                     let typed_text = status == event::Status::Captured
                         && !modifiers.control()

@@ -15,7 +15,8 @@
 - The import dialog counts contacts, not cards.
 - While you type a search, the first result is selected and the top of the list shows. After clearing it, or changing
   books, the list scrolls to the open contact.
-- After you delete a contact, the next one is selected.
+- After you delete a contact, the next one is selected. A held **Delete** key or a double click on the button deletes
+  one contact only.
 - Menu entries that can do nothing are gray, and **Undo** and **Redo** say what they will take back.
 - Deleting while offline is refused at once, instead of saying **Deleted** and bringing the contact back later.
 - **Undo** and **Redo** keep a new contact's picture, and their messages say what they did. A contact that cannot

@@ -22,6 +22,8 @@ pub struct EditHost {
     pub history: History<Step>,
     pub history_job: Option<HistoryJob>,
     pub deletes: DeleteQueue<Seen>,
+    /// When the card's Delete button was last pressed.
+    pub delete_press: Option<std::time::Instant>,
     pub menu: Option<MenuId>,
     pub seq: u64,
     /// A form that was just closed with changes, which Undo brings back.
@@ -54,6 +56,7 @@ impl EditHost {
             history: History::default(),
             history_job: None,
             deletes: DeleteQueue::default(),
+            delete_press: None,
             menu: None,
             seq: 0,
             aside: None,

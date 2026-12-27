@@ -172,6 +172,17 @@ impl State {
         self.books.get(uid)
     }
 
+    /// Whether `uid` is no book any more: every book there is has been opened or has failed, and none is it.
+    pub fn book_is_gone(&self, uid: &str) -> bool {
+        matches!(self.service, Service::Available)
+            && !self.books.is_empty()
+            && !self.books.contains_key(uid)
+            && self
+                .books
+                .values()
+                .all(|b| b.loaded || b.book.status == Status::Error)
+    }
+
     /// The books as choices for new contacts, in display order.
     pub fn targets(&self) -> Vec<Target> {
         self.books()

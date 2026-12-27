@@ -66,6 +66,15 @@ pub fn left(drafts: &Path) -> Option<Unfinished> {
     })
 }
 
+/// Gives up the undo left over for `book`, on disk and in `left`: what is imported into it now would look like what
+/// that undo is to remove.
+pub fn give_up(drafts: &Path, left: &mut Option<Unfinished>, book: &str) {
+    if left.as_ref().is_some_and(|u| u.book == book) {
+        *left = None;
+        done(drafts);
+    }
+}
+
 pub fn done(drafts: &Path) {
     let _ = std::fs::remove_file(path(drafts));
 }
@@ -73,6 +82,23 @@ pub fn done(drafts: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_import_into_the_book_gives_up_its_left_over_undo() {
+        let dir = tempfile::tempdir().unwrap();
+        let drafts = dir.path().join("app/drafts");
+        let u = Unfinished {
+            book: "b1".into(),
+            added: vec!["card".into()],
+            replaced: Vec::new(),
+        };
+        keep(&drafts, &u).unwrap();
+        let mut waiting = Some(u.clone());
+        give_up(&drafts, &mut waiting, "b2");
+        assert_eq!((&waiting, left(&drafts)), (&Some(u.clone()), Some(u)));
+        give_up(&drafts, &mut waiting, "b1");
+        assert_eq!((waiting, left(&drafts)), (None, None));
+    }
 
     #[test]
     fn an_unfinished_undo_is_there_at_the_next_start_until_it_is_done() {

@@ -1139,3 +1139,21 @@ fn a_delete_of_another_contact_leaves_the_selection() {
     s.hide(id("p", "b"));
     assert_eq!(s.selected().cloned(), kept);
 }
+
+#[test]
+fn a_book_is_gone_only_when_every_listed_book_is_in_and_it_is_not_among_them() {
+    let mut s = State::new(Config::default(), 1080.0);
+    s.apply_events([Event::Available]);
+    assert!(!s.book_is_gone("x"), "no book is listed yet");
+    s.apply_events([
+        Event::BookFound(book("p", "Personal", true, Status::Ready)),
+        Event::BookFound(book("w", "Work", true, Status::Loading)),
+    ]);
+    assert!(!s.book_is_gone("x"), "books are still opening");
+    let s = loaded();
+    assert!(s.book_is_gone("x"));
+    assert!(!s.book_is_gone("w"));
+    let mut s = loaded();
+    s.apply_events([Event::Unavailable(Unavailable::ServiceLost)]);
+    assert!(!s.book_is_gone("x"), "nothing is known without the service");
+}

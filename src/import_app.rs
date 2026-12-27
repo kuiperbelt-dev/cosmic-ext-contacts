@@ -356,6 +356,11 @@ impl App {
                     };
                     imp.places = places;
                     imp.stage = Stage::Running { stopping: false };
+                    crate::import_undo::give_up(
+                        &self.ed.dir,
+                        &mut self.ed.undo_left,
+                        &imp.books[imp.book],
+                    );
                     return Task::batch([self.import_next(), focus_primary()]);
                 }
             }

@@ -393,16 +393,24 @@ impl App {
         }
     }
 
-    /// Goes on with an import's undo from the last run, once its book can take it.
+    /// Goes on with an import's undo from the last run, once its book can take it and nothing else is at work on the
+    /// contacts. One whose book is gone is given up: its file holds whole contacts.
     pub(crate) fn finish_undo_left(&mut self) -> Task<Message> {
         let Some(u) = &self.ed.undo_left else {
             return Task::none();
         };
+        if self.state.book_is_gone(&u.book) {
+            let book = u.book.clone();
+            crate::import_undo::give_up(&self.ed.dir, &mut self.ed.undo_left, &book);
+            return Task::none();
+        }
         let ready = self
             .state
             .book(&u.book)
             .is_some_and(|b| b.loaded && delete_refused(Some(b.book.status)).is_none());
-        if !ready || self.ed.history_job.is_some() {
+        let busy =
+            self.ed.history_job.is_some() || self.ed.session.is_some() || self.import.is_some();
+        if !ready || busy {
             return Task::none();
         }
         let Some(u) = self.ed.undo_left.take() else {

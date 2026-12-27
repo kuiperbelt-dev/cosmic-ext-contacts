@@ -15,6 +15,8 @@ gui_init
 SHOT_DIR=${SHOT_DIR:-$GUI_REPO/target/shots}
 mkdir -p "$SHOT_DIR"
 WANT=" $* "
+# The list opens at the contact selected last: go to its top, where the rows have fixed places.
+list_top() { vi "move 364 400"; vi "scroll -80"; sleep 0.5; }
 want() { [ "$WANT" = "  " ] || case "$WANT" in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
 PASS=0
@@ -856,6 +858,7 @@ sys.exit(0 if any(a[2](x, y) != b[2](x, y) for y in range(260, 400, 4) for x in 
     # The toast's Undo.
     click 593 680
     expect 'edit=open notice=none drafts=1' "Undo on the toast brings the new contact back"
+    list_top
     click 364 165
     expect 'edit=none notice=none drafts=1' "another contact closes the form and keeps the draft"
     sleep 0.5
@@ -866,6 +869,7 @@ sys.exit(0 if any(a[2](x, y) != b[2](x, y) for y in range(260, 400, 4) for x in 
 
     # A card scrolled down does not carry over: each contact, and the form, starts at the top.
     start_app
+    list_top
     click 364 165
     sleep 0.5
     vi "move 560 30"; sleep 0.3

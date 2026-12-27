@@ -36,6 +36,7 @@
 - **New** inside a group puts the contact in that group.
 - Name and address inputs keep their labels while they hold text. **Title** before a name is now **Prefix**.
 - **Undo** brings back a deleted contact also after its message is gone, until you close the app.
+- In a narrow window the menu stays in the header while a contact is shown.
 
 ## 0.2.1 (2026-12-26)
 

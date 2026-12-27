@@ -8,7 +8,7 @@
 #   - EDS itself, started by that bus on first use, with HOME and XDG_* inside the scratch folder
 #   - two Radicale CardDAV servers on 127.0.0.1: "open" (no login; a writable and a read-only book)
 #     and "locked" (needs a password EDS does not have, so its book needs a sign-in)
-#   - books: the local one (system-address-book, "Personal" in the app) with made-up cards and a photo
+#   - books: the local one (system-address-book, "This computer" in the app) with made-up cards and a photo
 #     set, plus CardDAV books "dav" and "ro" on the open server and "locked" on the other
 #
 # Commands (the first line of `start` and `run` prints the bus address; they refuse the live one):

@@ -55,6 +55,7 @@ back = Back
 toggle-sidebar = Show or hide the sidebar
 
 nav-all = All contacts
+book-local = This computer
 nav-books = Address books
 nav-groups = Groups
 nav-read-only = Read-only

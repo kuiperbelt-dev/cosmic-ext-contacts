@@ -9,6 +9,8 @@ use eds::{Book, Event, Status, Unavailable};
 use eds_calendar::health::{Account, State as Health};
 use eds_calendar::sign_in::{Lists, Notice, SignIns};
 
+use crate::decide::{LOCAL_BOOK, Target};
+use crate::fl;
 use crate::layout::{Layout, Pane, Zone};
 use crate::list::{Line, Lines, TypeAhead};
 use crate::names;
@@ -168,6 +170,19 @@ impl State {
 
     pub fn book(&self, uid: &str) -> Option<&BookInfo> {
         self.books.get(uid)
+    }
+
+    /// The books as choices for new contacts, in display order.
+    pub fn targets(&self) -> Vec<Target> {
+        self.books()
+            .into_iter()
+            .map(|b| Target {
+                uid: b.book.uid.clone(),
+                writable: b.book.writable,
+                status: b.book.status,
+                account: !b.book.account.is_empty(),
+            })
+            .collect()
     }
 
     /// Books by name, then UID.
@@ -466,7 +481,11 @@ impl State {
             match ev {
                 Event::Available => self.service = Service::Available,
                 Event::Unavailable(u) => self.service = Service::Unavailable(u),
-                Event::BookFound(b) | Event::BookChanged(b) => {
+                Event::BookFound(mut b) | Event::BookChanged(mut b) => {
+                    // The name EDS gives this book, "Personal", reads like a private account.
+                    if b.uid == LOCAL_BOOK {
+                        b.name = fl!("book-local");
+                    }
                     let loaded = self.books.get(&b.uid).is_some_and(|i| i.loaded);
                     let reported = b.status;
                     let info = BookInfo {

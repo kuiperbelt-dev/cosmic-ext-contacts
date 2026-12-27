@@ -477,6 +477,14 @@ impl App {
         }
     }
 
+    /// Where new contacts and imports go from now on.
+    pub(crate) fn set_default_book(&mut self, uid: String) {
+        self.save(|c, h| {
+            let _ = c.set_default_book(h, uid.clone());
+        });
+        self.state.config.default_book = uid;
+    }
+
     /// The widths the sidebar and the list have now, kept inside their limits for this window.
     pub fn pane_widths(&self) -> (f32, f32) {
         let c = &self.state.config;
@@ -1241,10 +1249,7 @@ impl App {
             }
             Message::SetDefaultBook(i) => {
                 let uid = self.writable_books().1.get(i).cloned().unwrap_or_default();
-                self.save(|c, h| {
-                    let _ = c.set_default_book(h, uid.clone());
-                });
-                self.state.config.default_book = uid;
+                self.set_default_book(uid);
             }
             Message::DividerPress(d) => {
                 let (sidebar, list) = self.pane_widths();

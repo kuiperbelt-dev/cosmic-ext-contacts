@@ -82,9 +82,9 @@ saves. A new contact shows an empty phone and email; empty fields are not saved.
 - Choose a field's label from the menu above it, or write your own.
 - The star marks the preferred phone or email. The trash button removes a field.
 
-A new contact goes into the book you are looking at if it can take one, otherwise the one chosen under **Save in** in
-Settings. The form
-also lets you pick.
+A new contact goes into the book you are looking at if it can take one, otherwise the one you chose last under **Save
+in**, in the form or in Settings. Before you have chosen, that is the book of an online account, or **This computer**
+when there is none. What is in **This computer** is stored nowhere else.
 
 Changes are kept as a draft while you type, so they survive a crash. **Cancel** or Esc discards them at once, and a
 message offers **Undo** (also Ctrl+Z) for 10 seconds. Choosing another contact keeps the draft, and **Undo** on that

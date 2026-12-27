@@ -245,32 +245,36 @@ pub fn can_edit(book_writable: Option<bool>, kind: Kind) -> bool {
     book_writable == Some(true) && !matches!(kind, Kind::MailingList | Kind::AppleGroup)
 }
 
-/// The book a new contact goes to: the one chosen in settings when it is there and writable, else the book on
-/// this computer, else the first writable book. `books` is `(uid, writable, status)` in display order.
-pub fn default_book(books: &[(String, bool, Status)], chosen: &str) -> Option<String> {
-    let usable = |uid: &str| {
+/// A book as far as choosing where a new contact goes is concerned.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Target {
+    pub uid: String,
+    pub writable: bool,
+    pub status: Status,
+    /// An online account holds it, so what goes in reaches the person's other devices.
+    pub account: bool,
+}
+
+/// The book a new contact goes to: the one chosen before when it is there and writable, else the first writable
+/// book of an account that is signed in, else the book on this computer, else the first writable book. `books`
+/// is in display order.
+pub fn default_book(books: &[Target], chosen: &str) -> Option<String> {
+    let usable = |b: &&Target| b.writable && b.status != Status::Error;
+    let first = |pick: &dyn Fn(&Target) -> bool| {
         books
             .iter()
-            .any(|(u, w, s)| u == uid && *w && *s != Status::Error)
+            .filter(usable)
+            .find(|b| pick(b))
+            .map(|b| b.uid.clone())
     };
-    if usable(chosen) {
-        return Some(chosen.to_string());
-    }
-    if usable(LOCAL_BOOK) {
-        return Some(LOCAL_BOOK.to_string());
-    }
-    books
-        .iter()
-        .find(|(_, w, s)| *w && *s != Status::Error)
-        .map(|(u, _, _)| u.clone())
+    first(&|b| b.uid == chosen)
+        .or_else(|| first(&|b| b.account && b.status != Status::NeedsSignIn))
+        .or_else(|| first(&|b| b.uid == LOCAL_BOOK))
+        .or_else(|| first(&|_| true))
 }
 
 /// The book a new contact goes to: the one being listed when it takes contacts, else the default.
-pub fn new_contact_book(
-    books: &[(String, bool, Status)],
-    listed: Option<&str>,
-    chosen: &str,
-) -> Option<String> {
+pub fn new_contact_book(books: &[Target], listed: Option<&str>, chosen: &str) -> Option<String> {
     listed
         .and_then(|uid| default_book(books, uid).filter(|b| b == uid))
         .or_else(|| default_book(books, chosen))
@@ -648,45 +652,63 @@ mod tests {
         assert!(!can_edit(Some(true), Kind::AppleGroup));
     }
 
-    fn book(uid: &str, writable: bool) -> (String, bool, Status) {
-        (uid.to_string(), writable, Status::Ready)
+    fn local() -> Target {
+        Target {
+            uid: LOCAL_BOOK.into(),
+            writable: true,
+            status: Status::Ready,
+            account: false,
+        }
+    }
+
+    fn online(uid: &str, writable: bool, status: Status) -> Target {
+        Target {
+            uid: uid.into(),
+            writable,
+            status,
+            account: true,
+        }
     }
 
     #[test]
-    fn the_default_book_falls_back_in_order() {
+    fn a_writable_account_book_comes_before_this_computer_until_one_is_chosen() {
         let books = [
-            book("dav", true),
-            book("system-address-book", true),
-            book("ro", false),
+            online("ro", false, Status::Ready),
+            local(),
+            online("dav", true, Status::Offline),
         ];
+        assert_eq!(default_book(&books, "").as_deref(), Some("dav"));
+        assert_eq!(default_book(&books, "gone").as_deref(), Some("dav"));
+        // A choice made before stands, whichever it was.
+        assert_eq!(default_book(&books, LOCAL_BOOK).as_deref(), Some(LOCAL_BOOK));
         assert_eq!(default_book(&books, "dav").as_deref(), Some("dav"));
-        assert_eq!(
-            default_book(&books, "ro").as_deref(),
-            Some("system-address-book")
-        );
-        assert_eq!(
-            default_book(&books, "").as_deref(),
-            Some("system-address-book")
-        );
-        let no_local = [book("ro", false), book("dav", true)];
-        assert_eq!(default_book(&no_local, "gone").as_deref(), Some("dav"));
-        assert_eq!(default_book(&[book("ro", false)], ""), None);
-        let broken = [("dav".to_string(), true, Status::Error)];
-        assert_eq!(default_book(&broken, "dav"), None);
+        assert_eq!(default_book(&books, "ro").as_deref(), Some("dav"));
+    }
+
+    #[test]
+    fn without_a_usable_account_book_this_computer_takes_new_contacts() {
+        let signed_out = online("dav", true, Status::NeedsSignIn);
+        let books = [signed_out.clone(), local()];
+        assert_eq!(default_book(&books, "").as_deref(), Some(LOCAL_BOOK));
+        // It is still the only place when there is no book on this computer.
+        assert_eq!(default_book(&[signed_out], "").as_deref(), Some("dav"));
+        let broken = online("dav", true, Status::Error);
+        assert_eq!(default_book(&[broken], "dav"), None);
+        assert_eq!(default_book(&[online("ro", false, Status::Ready)], ""), None);
     }
 
     #[test]
     fn a_new_contact_goes_to_the_listed_book_or_the_chosen_default() {
         let books = [
-            (LOCAL_BOOK.to_string(), true, Status::Ready),
-            ("dav".to_string(), true, Status::Ready),
-            ("team".to_string(), true, Status::Ready),
-            ("ro".to_string(), false, Status::Ready),
+            local(),
+            online("dav", true, Status::Ready),
+            online("team", true, Status::Ready),
+            online("ro", false, Status::Ready),
         ];
-        let to = |listed| new_contact_book(&books, listed, "dav");
-        assert_eq!(to(Some("team")).as_deref(), Some("team"));
-        assert_eq!(to(Some("ro")).as_deref(), Some("dav"), "a read-only book");
-        assert_eq!(to(None).as_deref(), Some("dav"));
+        let to = |listed| new_contact_book(&books, listed, "team");
+        assert_eq!(to(Some("dav")).as_deref(), Some("dav"));
+        assert_eq!(to(Some("ro")).as_deref(), Some("team"), "a read-only book");
+        assert_eq!(to(None).as_deref(), Some("team"));
     }
 
     #[test]

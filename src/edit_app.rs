@@ -309,12 +309,7 @@ impl App {
         if self.ed.session.is_some() {
             return Task::none();
         }
-        let books: Vec<_> = self
-            .state
-            .books()
-            .iter()
-            .map(|b| (b.book.uid.clone(), b.book.writable, b.book.status))
-            .collect();
+        let books = self.state.targets();
         // While one book is listed, the new contact goes into it.
         let listed = match &self.state.nav {
             crate::state::Nav::Book(uid) => Some(uid.as_str()),
@@ -662,10 +657,9 @@ impl App {
         // A book that cannot sync now would leave the copy as uncertain as the edit it is meant to save.
         let books: Vec<_> = self
             .state
-            .books()
-            .iter()
-            .filter(|b| b.book.uid != s.book && b.book.status == eds::Status::Ready)
-            .map(|b| (b.book.uid.clone(), b.book.writable, b.book.status))
+            .targets()
+            .into_iter()
+            .filter(|b| b.uid != s.book && b.status == eds::Status::Ready)
             .collect();
         let ready = default_book(&books, &self.state.config.default_book);
         let Some(s) = self.ed.session.as_mut() else {
@@ -852,6 +846,8 @@ impl App {
                 Task::none()
             }
             EditMsg::NewBook(b) => {
+                // The next new contact and import go where this one does.
+                self.set_default_book(b.clone());
                 let due = self.ed.set_new_book(&b, Instant::now());
                 self.tick_task(due)
             }

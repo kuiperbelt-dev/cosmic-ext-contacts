@@ -288,9 +288,11 @@ impl App {
             ImportMsg::Read(Some(_)) if self.import.is_some() => {}
             ImportMsg::Read(Some((file, Ok(parsed)))) => {
                 let (names, books): (Vec<_>, Vec<_>) = self.import_books().into_iter().unzip();
-                let usable: Vec<_> = books
-                    .iter()
-                    .map(|u| (u.clone(), true, eds::Status::Ready))
+                let usable: Vec<_> = self
+                    .state
+                    .targets()
+                    .into_iter()
+                    .filter(|t| books.contains(&t.uid))
                     .collect();
                 let Some(chosen) = default_book(&usable, &self.state.config.default_book) else {
                     return self.toast(fl!("import-no-book"), 5);

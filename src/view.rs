@@ -1291,12 +1291,10 @@ pub fn settings(app: &App) -> Element<'_, Message> {
                     app.writable_books()
                         .1
                         .iter()
-                        .position(|u| *u == cfg.default_book)
-                        .or_else(|| {
-                            app.writable_books()
-                                .1
-                                .iter()
-                                .position(|u| u == crate::decide::LOCAL_BOOK)
+                        .position(|u| {
+                            let books = app.state.targets();
+                            crate::decide::default_book(&books, &cfg.default_book).as_ref()
+                                == Some(u)
                         }),
                     Message::SetDefaultBook,
                 ),

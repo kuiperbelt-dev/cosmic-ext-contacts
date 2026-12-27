@@ -503,7 +503,7 @@ mod tests {
                 name_order: NameOrder::FirstLast,
                 map: MapChoice::Automatic,
                 handlers,
-                book_name: Some("Personal".into()),
+                book_name: Some("This computer".into()),
                 read_only: false,
             },
         )

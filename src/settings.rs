@@ -39,7 +39,7 @@ pub struct Config {
     pub sort: SortBy,
     pub name_order: NameOrder,
     pub map: MapChoice,
-    /// The book new contacts go to; empty means the one on this computer.
+    /// The book new contacts go to; empty until one is chosen.
     pub default_book: String,
     /// The sidebar's width in pixels; 0 means the default.
     pub sidebar_w: u32,

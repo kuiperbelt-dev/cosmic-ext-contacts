@@ -197,6 +197,7 @@ impl App {
                     redo,
                     step,
                     edit: None,
+                    seen: None,
                 });
                 cosmic::task::future(async move {
                     let o = rx.recv().await.unwrap_or(DeleteOutcome::Interrupted);
@@ -228,6 +229,7 @@ impl App {
                     redo,
                     step: Step::Edit { key, name, undo },
                     edit: Some(edit),
+                    seen: None,
                 });
                 let rx = self.eds.save(save);
                 await_save(rx, move |o| Message::Edit(EditMsg::HistoryDone(seq, o)))
@@ -248,6 +250,7 @@ impl App {
                         redo,
                         step: Step::Created { key, name, text },
                         edit: None,
+                        seen: None,
                     });
                     let rx = self.eds.save(save);
                     return await_save(rx, move |o| Message::Edit(EditMsg::HistoryDone(seq, o)));
@@ -264,12 +267,14 @@ impl App {
                 }
                 // Read the picture now: its file is gone once the card is.
                 let step = Step::created(key.clone(), name, &current, &read_link);
-                let rx = self.eds.delete(&key.0, &text_of(&current));
+                let seen = text_of(&current);
+                let rx = self.eds.delete(&key.0, &seen);
                 self.ed.history_job = Some(HistoryJob {
                     seq,
                     redo,
                     step,
                     edit: None,
+                    seen: Some(seen),
                 });
                 cosmic::task::future(async move {
                     let o = rx.recv().await.unwrap_or(DeleteOutcome::Interrupted);
@@ -400,18 +405,7 @@ impl App {
                 seen: p.data.text,
             })
             .collect();
-        // Undoing the creation of a contact deletes it.
-        if let Some(HistoryJob {
-            redo: false,
-            step: Step::Created { key, text, .. },
-            ..
-        }) = &self.ed.history_job
-        {
-            deletes.push(Delete {
-                book: key.0.clone(),
-                seen: text.clone(),
-            });
-        }
+        deletes.extend(self.ed.history_job.as_ref().and_then(uncreating));
         if let Some(HistoryJob {
             step: Step::Imported { book, uids, .. },
             ..
@@ -443,6 +437,22 @@ impl App {
         }
         self.ed.writer.flush(Duration::from_secs(3));
         leave()
+    }
+}
+
+/// The delete that an undo of a new contact is waiting on.
+fn uncreating(job: &HistoryJob) -> Option<Delete> {
+    match job {
+        HistoryJob {
+            redo: false,
+            step: Step::Created { key, .. },
+            seen: Some(seen),
+            ..
+        } => Some(Delete {
+            book: key.0.clone(),
+            seen: seen.clone(),
+        }),
+        _ => None,
     }
 }
 
@@ -497,6 +507,34 @@ fn delete_name(o: &DeleteOutcome) -> &'static str {
 mod tests {
     use super::*;
     use cosmic::iced::window::Id;
+
+    #[test]
+    fn closing_during_an_undone_add_deletes_the_card_as_eds_gave_it() {
+        // A server's card carries its ETag, and a local one its picture as a link: a delete that names another
+        // text than this is refused as changed.
+        let raw = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:u1\r\nFN:Ann Placeholder\r\n\
+                   PHOTO;VALUE=uri:file:///nowhere/face.jpg\r\nX-EVOLUTION-WEBDAV-ETAG:7\r\nEND:VCARD\r\n";
+        let step = Step::created(
+            ("b".into(), "u1".into()),
+            "Ann Placeholder".into(),
+            &Card::parse(raw),
+            &|_: &str| Some(vec![0xff, 0xd8, 0xff]),
+        );
+        let job = HistoryJob {
+            seq: 1,
+            redo: false,
+            step,
+            edit: None,
+            seen: Some(raw.into()),
+        };
+        assert_eq!(
+            uncreating(&job),
+            Some(Delete {
+                book: "b".into(),
+                seen: raw.into(),
+            })
+        );
+    }
 
     #[test]
     fn only_the_main_window_closing_ends_the_app() {

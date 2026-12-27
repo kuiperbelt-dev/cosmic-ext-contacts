@@ -18,6 +18,7 @@
 - After you delete a contact, the next one is selected. A held **Delete** key or a double click on the button deletes
   one contact only.
 - Menu entries that can do nothing are gray, and **Undo** and **Redo** say what they will take back.
+- Closing the window right after undoing **Add** removes the contact all the same.
 - Deleting while offline is refused at once, instead of saying **Deleted** and bringing the contact back later.
 - **Undo** and **Redo** keep a new contact's picture, and their messages say what they did. A contact that cannot
   be brought back is kept as a draft.

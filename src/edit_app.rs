@@ -142,6 +142,8 @@ pub struct HistoryJob {
     pub step: Step,
     /// The edit that was sent, for building the reverse step.
     pub edit: Option<Edit>,
+    /// The card being deleted, exactly as EDS gave it: what a delete has to name.
+    pub seen: Option<String>,
 }
 
 /// A contact whose delete waits out its toast: the card as the person saw it.

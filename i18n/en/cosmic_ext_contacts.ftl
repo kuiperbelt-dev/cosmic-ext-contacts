@@ -65,6 +65,7 @@ nav-error = Could not be opened
 
 loading = Loading contacts…
 empty-title = No contacts
+empty-from = Add an account such as Google, or import a file from your phone.
 empty-scope = Nothing here yet
 no-results = No results
 no-results-in = No results in { $scope }

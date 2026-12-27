@@ -551,9 +551,14 @@ fn message(app: &App) -> Option<Element<'static, Message>> {
             let accounts = app
                 .accounts_installed()
                 .then(|| (fl!("menu-accounts"), Message::OpenAccounts));
-            let new = (!app.writable_books().1.is_empty()).then(new);
-            empty::page("system-users-symbolic", fl!("empty-title"))
-                .buttons(accounts.into_iter().chain(new))
+            let import = (!app.writable_books().1.is_empty())
+                .then(|| (fl!("menu-import"), Message::Menu(MenuAction::Import)));
+            let page = empty::page("system-users-symbolic", fl!("empty-title"));
+            let page = match (&accounts, &import) {
+                (Some(_), Some(_)) => page.line(fl!("empty-from")),
+                _ => page,
+            };
+            page.buttons(accounts.into_iter().chain(import))
         }
         ListView::EmptyScope if !st.sign_in_books().is_empty() => {
             let sign_in = app

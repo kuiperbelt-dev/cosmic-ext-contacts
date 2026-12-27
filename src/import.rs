@@ -423,6 +423,14 @@ impl Facts {
                 }
                 "FN" => add(&name, loose(&text)),
                 "EMAIL" => add(&name, text.to_lowercase()),
+                // Letters are part of a number written with them.
+                "TEL" if text.chars().any(char::is_alphabetic) => add(
+                    &name,
+                    text.chars()
+                        .filter(|c| c.is_alphanumeric())
+                        .flat_map(char::to_lowercase)
+                        .collect(),
+                ),
                 "TEL" => match digits(&text) {
                     d if d.is_empty() => add(&name, text),
                     d => add(&name, d),
@@ -518,8 +526,11 @@ pub fn places<'a>(
         })
         .collect();
     let mut stored = People(HashMap::new());
+    // What a contact claimed by a card holds afterwards depends on what is chosen, so it vouches for no other card.
     for (card, read) in book.iter().zip(&readers) {
-        stored.add(Facts::of(card), read);
+        if !claimed.contains(&card.contact().uid) {
+            stored.add(Facts::of(card), read);
+        }
     }
     let parsed: Vec<Card> = cards.iter().map(|c| Card::parse(&c.text)).collect();
     let pictures: Vec<_> = parsed.iter().map(|c| move || c.photo_bytes()).collect();
@@ -530,13 +541,17 @@ pub fn places<'a>(
             facts: Facts::of(card),
             picture: read(),
         };
-        out.push(match target {
+        let place = match target {
             Some(uid) => Place::There(uid),
             None if earlier.hold(&person) => Place::Again,
             None if stored.hold(&person) => Place::Held,
             None => Place::New,
-        });
-        earlier.add(person.facts, read);
+        };
+        // Only a card that comes in vouches for a later one.
+        if place == Place::New {
+            earlier.add(person.facts, read);
+        }
+        out.push(place);
     }
     out
 }
@@ -1115,6 +1130,42 @@ mod tests {
             &saved,
             &card("VERSION:3.0\r\nUID:a\r\nFN:Ann\r\nTEL:1\r\nPHOTO;ENCODING=b:AAAA\r\n")
         ));
+    }
+
+    #[test]
+    fn a_card_is_not_left_out_for_values_that_will_not_be_in_the_book() {
+        // The first card is for the contact there: kept as it is, its email does not come in.
+        let book = [named("a", "Ann Placeholder", "TEL:555 0100\r\n")];
+        let file = [
+            named(
+                "a",
+                "Ann Placeholder",
+                "TEL:555 0100\r\nEMAIL:ann@example.test\r\n",
+            ),
+            named("z", "Ann Placeholder", "EMAIL:ann@example.test\r\n"),
+        ];
+        assert_eq!(placed(&file, &book), [there("a"), Place::New]);
+        // Written over the contact there, the first card takes its email away.
+        let book = [named(
+            "a",
+            "Ann Placeholder",
+            "TEL:555 0100\r\nEMAIL:ann@example.test\r\n",
+        )];
+        let file = [
+            named("a", "Ann Placeholder", "TEL:555 0100\r\n"),
+            named("z", "Ann Placeholder", "EMAIL:ann@example.test\r\n"),
+        ];
+        assert_eq!(placed(&file, &book), [there("a"), Place::New]);
+    }
+
+    #[test]
+    fn numbers_written_with_letters_are_compared_with_their_letters() {
+        let book = [named("b1", "Ann Placeholder", "TEL:1-800-FLOWERS\r\n")];
+        let file = [
+            named("f1", "Ann Placeholder", "TEL:1 800 flowers\r\n"),
+            named("f2", "Ann Placeholder", "TEL:1-800-CONTACT\r\n"),
+        ];
+        assert_eq!(placed(&file, &book), [Place::Held, Place::New]);
     }
 
     #[test]

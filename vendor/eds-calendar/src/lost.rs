@@ -37,17 +37,17 @@ pub fn lost(stored: &str, occurrence: &Event, scope: Scope, draft: &Draft) -> Lo
                 changed: parts.cut.gone.len().saturating_sub(parts.moved.len()),
                 last: None,
             },
-            Ok(None) => whole(stored, occurrence, draft),
+            Ok(None) => whole(stored, occurrence, scope, draft),
             Err(_) => Lost::default(),
         },
-        Scope::All => whole(stored, occurrence, draft),
+        Scope::All => whole(stored, occurrence, scope, draft),
     }
 }
 
-fn whole(stored: &str, occurrence: &Event, draft: &Draft) -> Lost {
+fn whole(stored: &str, occurrence: &Event, scope: Scope, draft: &Draft) -> Lost {
     let edit = Edit {
         occurrence,
-        scope: Scope::All,
+        scope,
         draft,
     };
     let Some(patched) = patched(stored, &edit) else {

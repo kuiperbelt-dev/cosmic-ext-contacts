@@ -4,18 +4,23 @@
 //! become a new series with its own UID that carries every property of the old one (people, alerts,
 //! extension properties), the edits of the draft, and the skipped days and moved instances that lie after
 //! the cut, shifted with the series.
+//!
+//! A series starts with its first day: EDS finds an event by its DTSTART, and an extra date (RDATE) before that is not
+//! shown. So at an extra date the new series starts with the next day of the rule, and the extra days before that stay
+//! in the old one, as changed days with what was edited.
+
+use std::collections::BTreeSet;
 
 use chrono::{Duration, NaiveDateTime, Utc};
 use chrono_tz::Tz;
 
-use crate::alarm;
-use crate::ical::{Event, parse_events, to_utc, wall_time};
-use crate::recur;
+use crate::follow::Follow;
+use crate::ical::{Event, Status, parse_events, to_utc, wall_time};
+use crate::recur::Ruled;
 use crate::text::split_line;
 use crate::write::{
-    Draft, Repeat, alarms_of, blocks_of, description_line, follow_date, follow_line, follow_until,
-    has_rid, in_zone, line_shift, name_of, pick, plain, set_alarms, shifted_line, span_lines,
-    text_line, top_level,
+    Draft, Edit, Repeat, Scope, blocks_of, description_line, follow_texts, has_rid, in_zone,
+    name_of, patched, pick, plain, set_alarms, shifted_line, span_lines, text_line, top_level,
 };
 
 /// True when the rule counts occurrences (`COUNT=`). Splitting such a series would need the number of
@@ -70,6 +75,8 @@ pub struct Split {
     pub new_series: String,
     /// The moved instances after the cut, rewritten for the new series.
     pub moved: Vec<String>,
+    /// Extra days from the cut on that stay in the old series, as changed days with the edit.
+    pub stays: Vec<String>,
 }
 
 /// What the series is before the cut: its blocks, the series' own block as an event, and the cut.
@@ -78,9 +85,46 @@ struct Parts {
     master: Event,
     cut: NaiveDateTime,
     rule: String,
+    ruled: Ruled,
 }
 
-/// None when the occurrence is the first one: nothing before it stays, so the caller changes the whole series.
+/// True when the event `master` of `blocks` shows a day whose place is before `end`, or any without one: one of its rule
+/// or an extra one that is not skipped, or a changed one that is not called off.
+fn shows_before(blocks: &[Vec<String>], master: &Event, end: Option<NaiveDateTime>) -> bool {
+    let mut taken = master.exdates.clone();
+    for block in blocks.iter().filter(|b| has_rid(b)) {
+        let place = block
+            .iter()
+            .find(|l| top_level(l) && name_of(l) == "RECURRENCE-ID")
+            .and_then(|l| split_line(l))
+            .and_then(|(_, params, value)| wall_time(value, &params, master.tz));
+        let called_off = parse_events(&plain(block), master.tz)
+            .iter()
+            .any(|e| e.status == Status::Canceled);
+        if !called_off && place.is_none_or(|at| end.is_none_or(|end| at < end)) {
+            return true;
+        }
+        taken.extend(place);
+    }
+    let rules = master.series_rule.as_deref().or(master.rrule.as_deref());
+    let first = |at: NaiveDateTime| end.is_none_or(|end| at < end) && !taken.contains(&at);
+    first(master.start)
+        || master.rdates.iter().any(|at| first(*at))
+        || rules.unwrap_or_default().lines().any(|rule| {
+            Ruled::new(rule, master.start, master.tz, master.all_day).has_other(&taken, end)
+        })
+}
+
+/// True when an event as stored shows a day at any time. One without its series counts as one that does.
+pub(crate) fn shows_any(stored: &[String]) -> bool {
+    let blocks = blocks_of(&stored.join("\r\n"));
+    let own = pick(&blocks, None).map(|b| plain(b));
+    let master = own.and_then(|t| parse_events(&t, Tz::UTC).into_iter().next());
+    master.is_none_or(|master| shows_before(&blocks, &master, None))
+}
+
+/// None when the series shows nothing before the occurrence: nothing of it would stay, so the caller changes the whole
+/// series.
 fn parts_of(stored: &str, occ: &Event) -> Result<Option<Parts>, &'static str> {
     if occ.recurrence_id.is_some() {
         return Err("moved-instance");
@@ -95,10 +139,11 @@ fn parts_of(stored: &str, occ: &Event) -> Result<Option<Parts>, &'static str> {
     if has_count(&rule) {
         return Err("count-rule");
     }
-    if occ.start <= master.start {
+    if occ.start <= master.start || !shows_before(&blocks, &master, Some(occ.start)) {
         return Ok(None);
     }
     Ok(Some(Parts {
+        ruled: Ruled::new(&rule, master.start, master.tz, master.all_day),
         blocks,
         master,
         cut: occ.start,
@@ -116,8 +161,8 @@ impl Parts {
         pick(&self.blocks, None).expect("checked in parts_of")
     }
 
-    /// The moved instances at or after the cut: (RECURRENCE-ID value, block).
-    fn later_instances(&self) -> Vec<(String, &Vec<String>)> {
+    /// The moved instances at or after the cut: (RECURRENCE-ID value, its wall time, block).
+    fn later_instances(&self) -> Vec<(String, NaiveDateTime, &Vec<String>)> {
         self.blocks
             .iter()
             .filter(|b| has_rid(b))
@@ -126,14 +171,19 @@ impl Parts {
                     .iter()
                     .find(|l| top_level(l) && name_of(l) == "RECURRENCE-ID")
                     .and_then(|l| split_line(l))?;
-                self.at_or_after_cut(value, &params)
-                    .then(|| (value.to_string(), b))
+                let at = wall_time(value, &params, self.master.tz)?;
+                (at >= self.cut).then(|| (value.to_string(), at, b))
             })
             .collect()
     }
 
-    fn cut(&self) -> Cut {
-        let until = series_until(&self.rule, self.cut, self.master.tz, self.master.all_day);
+    /// The old series without the days from the cut on, but for the extra ones at `stays`.
+    fn cut(&self, stays: &[NaiveDateTime]) -> Cut {
+        // A rule that ends earlier brings no days back: the occurrence is an extra date after its end.
+        let until = match self.ruled.last() {
+            Some(last) if last < self.cut => self.rule.clone(),
+            _ => series_until(&self.rule, self.cut, self.master.tz, self.master.all_day),
+        };
         let mut old: Vec<String> = self
             .series()
             .iter()
@@ -143,9 +193,12 @@ impl Parts {
                 }
                 match name_of(l).as_str() {
                     "RRULE" => Some(format!("RRULE:{until}")),
-                    "EXDATE" | "RDATE" => {
-                        values_where(l, |v, params| !self.at_or_after_cut(v, params))
-                    }
+                    "EXDATE" => values_where(l, |v, params| !self.at_or_after_cut(v, params)),
+                    "RDATE" => values_where(l, |v, params| {
+                        !self.at_or_after_cut(v, params)
+                            || wall_time(v, params, self.master.tz)
+                                .is_some_and(|at| stays.contains(&at))
+                    }),
                     _ => Some(l.clone()),
                 }
             })
@@ -153,7 +206,12 @@ impl Parts {
         crate::write::float_until(&mut old, self.master.tz);
         Cut {
             old: plain(&old),
-            gone: self.later_instances().into_iter().map(|(r, _)| r).collect(),
+            gone: self
+                .later_instances()
+                .into_iter()
+                .filter(|(_, at, _)| !stays.contains(at))
+                .map(|(rid, ..)| rid)
+                .collect(),
         }
     }
 }
@@ -214,6 +272,24 @@ pub(crate) fn with_exdate(component: &str, slot: NaiveDateTime) -> Option<String
     Some(plain(&block))
 }
 
+/// `component` (a series) with the skipped day at `slot` written as [`with_exdate`] does; None when it is, or is not
+/// skipped.
+pub(crate) fn with_exdate_as_start(component: &str, slot: NaiveDateTime) -> Option<String> {
+    let bare = without_exdate(component, &slot.format("%Y%m%dT%H%M%S").to_string())?;
+    let new = with_exdate(&bare, slot)?;
+    let dates = |text: &str| {
+        let block = blocks_of(text).into_iter().next().unwrap_or_default();
+        let mut all = Vec::new();
+        for line in block.iter().filter(|l| name_of(l) == "EXDATE") {
+            let (_, params, value) = split_line(line).unwrap_or_default();
+            all.extend(value.split(',').map(|v| (params.clone(), v.to_string())));
+        }
+        all.sort();
+        all
+    };
+    (dates(&new) != dates(component)).then_some(new)
+}
+
 /// `component` (a series) without the EXDATE value that skips the occurrence starting at `rid` (the
 /// RECURRENCE-ID text of that occurrence); None when it skips no such occurrence.
 pub(crate) fn without_exdate(component: &str, rid: &str) -> Option<String> {
@@ -242,7 +318,7 @@ pub(crate) fn without_exdate(component: &str, rid: &str) -> Option<String> {
 /// where the whole series goes. Errors are short codes: `moved-instance`, `no-rule`, `count-rule`,
 /// `no-component`.
 pub fn truncate(stored: &str, occ: &Event) -> Result<Option<Cut>, &'static str> {
-    Ok(parts_of(stored, occ)?.map(|p| p.cut()))
+    Ok(parts_of(stored, occ)?.map(|p| p.cut(&[])))
 }
 
 /// The two series for an edit of `occ` and every later occurrence to `draft`; see [`truncate`] for the
@@ -264,22 +340,42 @@ pub fn split(
         in_zone(draft.zone, draft.start, tz)
     };
     let shift = new_start - p.cut;
-    // Dates after the cut follow the new series: moved, and rewritten when it is all-day or timed now.
-    let retype = draft.all_day != p.master.all_day;
-    let by = line_shift(shift, retype, new_start.date() - p.cut.date());
-    let retyped = retype.then_some((draft.all_day, tz, new_start.time()));
     let rule_changed =
         draft.repeat != Repeat::Unchanged && draft.repeat != Repeat::from_rrule(Some(&p.rule));
-    let new_rule = if rule_changed {
-        draft.repeat.rrule()
-    } else {
-        let rule = follow_date(&p.rule, p.cut.date(), new_start.date());
-        let at_cut = Event {
-            start: p.cut,
-            ..p.master.clone()
-        };
-        Some(follow_until(&rule, &at_cut, new_start, draft.all_day))
+    let chosen = draft.repeat.rrule().filter(|_| rule_changed);
+    // From an extra date the series goes on with the next day of its rule. After the rule's end only extra dates are
+    // left, which all move by one distance.
+    let next = match p.ruled.has(p.cut) {
+        true => Some(p.cut),
+        false => p.ruled.next(p.cut),
     };
+    let at_cut = Event {
+        start: next.unwrap_or(p.cut),
+        rrule: p.master.rrule.clone().filter(|_| next.is_some()),
+        ..p.master.clone()
+    };
+    let follow = Follow::new(
+        &at_cut,
+        at_cut.start,
+        shift,
+        draft.all_day,
+        chosen.as_deref(),
+    );
+    let new_rule = match rule_changed {
+        true => chosen.clone(),
+        false => next.map(|_| follow.rule()),
+    };
+    let start = match rule_changed {
+        true => new_start,
+        false => follow.start(),
+    };
+    let stays: Vec<NaiveDateTime> = extra_dates(p.series().iter().map(String::as_str), tz)
+        .into_iter()
+        .filter(|at| *at >= p.cut && !p.master.exdates.contains(at))
+        .filter(|at| follow.by(*at).is_some_and(|by| *at + by < start))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
 
     let replaced = [
         "UID", "DTSTAMP", "SUMMARY", "LOCATION", "DTSTART", "DTEND", "DURATION", "RRULE", "EXDATE",
@@ -305,50 +401,61 @@ pub fn split(
     if new_notes {
         add.extend(description_line(&draft.description));
     }
-    add.extend(span_lines(draft, tz));
-    let repeats = new_rule.is_some();
-    // The days a new rule has; exceptions for any other day go.
-    let ruled = new_rule.as_deref().filter(|_| rule_changed).map(|rule| {
-        let extra: Vec<String> = p
-            .series()
+    let length = match draft.all_day {
+        true => draft.end - draft.start,
+        false => to_utc(draft.zone, draft.end) - to_utc(draft.zone, draft.start),
+    };
+    let first = Draft {
+        start,
+        end: start + length,
+        zone: tz,
+        ..draft.clone()
+    };
+    add.extend(span_lines(
+        if start == new_start { draft } else { &first },
+        tz,
+    ));
+    // The dates of `name` from the cut on, where they are now.
+    let later = |name: &'static str| {
+        p.series()
             .iter()
-            .filter(|l| top_level(l) && name_of(l) == "RDATE")
-            .filter_map(|l| values_where(l, |v, params| p.at_or_after_cut(v, params)))
-            .map(|l| follow_line(&l, by, tz, retyped))
-            .collect();
-        recur::Ruled::new(rule, new_start, tz, draft.all_day)
+            .filter(move |l| top_level(l) && name_of(l) == name)
+            .filter_map(|l| {
+                values_where(l, |v, params| {
+                    let at = wall_time(v, params, tz);
+                    at.is_some_and(|at| at >= p.cut && !stays.contains(&at))
+                })
+            })
+            .filter_map(|l| follow.line(&l))
+    };
+    // The start needs no extra date, and a skipped one before it is left out.
+    let extra: Vec<String> = later("RDATE")
+        .filter_map(|l| {
+            values_where(&l, |v, params| {
+                wall_time(v, params, tz).is_none_or(|at| at > start)
+            })
+        })
+        .collect();
+    let repeats = match rule_changed {
+        true => new_rule.is_some(),
+        false => new_rule.is_some() || !extra.is_empty(),
+    };
+    // The days a new rule has; exceptions for any other day go.
+    let ruled = chosen.as_deref().map(|rule| {
+        Ruled::new(rule, new_start, tz, draft.all_day)
             .with_extra(extra_dates(extra.iter().map(String::as_str), tz))
     });
-    let in_rule = |line: &str| {
-        let Some((_, params, value)) = split_line(line) else {
-            return true;
-        };
-        ruled
-            .as_ref()
-            .is_none_or(|r| wall_time(value, &params, tz).is_none_or(|t| r.has(t)))
+    let in_rule = |value: &str, params: &[(String, String)]| {
+        let at = wall_time(value, params, tz);
+        ruled.as_ref().zip(at).is_none_or(|(r, at)| r.has(at))
     };
     add.extend(new_rule.map(|r| format!("RRULE:{r}")));
     if repeats {
-        for l in p
-            .series()
-            .iter()
-            .filter(|l| top_level(l) && matches!(name_of(l).as_str(), "EXDATE" | "RDATE"))
-        {
-            add.extend(
-                values_where(l, |v, params| p.at_or_after_cut(v, params))
-                    .map(|l| follow_line(&l, by, tz, retyped))
-                    .and_then(|l| {
-                        if name_of(&l) != "EXDATE" {
-                            return Some(l);
-                        }
-                        values_where(&l, |v, params| {
-                            ruled
-                                .as_ref()
-                                .is_none_or(|r| wall_time(v, params, tz).is_none_or(|t| r.has(t)))
-                        })
-                    }),
-            );
-        }
+        let skipped: Vec<String> = later("EXDATE")
+            .filter_map(|l| values_where(&l, in_rule))
+            .collect();
+        add.extend(skipped);
+        add.extend(extra);
     }
     // Properties go before any alarm, as the format wants.
     let at = block
@@ -361,44 +468,65 @@ pub fn split(
     }
     crate::write::float_until(&mut block, tz);
 
-    let moved = if repeats {
-        p.later_instances()
-            .into_iter()
-            .filter(|(_, b)| {
-                b.iter()
-                    .find(|l| top_level(l) && name_of(l) == "RECURRENCE-ID")
-                    .is_none_or(|l| in_rule(&follow_line(l, by, tz, retyped)))
-            })
-            .map(|(_, b)| {
-                let mut lines: Vec<String> = b
-                    .iter()
-                    .map(|l| {
-                        if !top_level(l) {
-                            return l.clone();
-                        }
-                        match name_of(l).as_str() {
-                            "UID" => format!("UID:{new_uid}"),
-                            "RECURRENCE-ID" => follow_line(l, by, tz, retyped),
-                            "DTSTART" | "DTEND" => shifted_line(l, by, tz),
-                            _ => l.clone(),
-                        }
-                    })
-                    .collect();
-                if let Some(wanted) = &draft.alarms
-                    && alarms_of(b) == alarm::editable(&occ.alarms)
-                {
-                    set_alarms(&mut lines, wanted, &draft.summary);
-                }
-                plain(&lines)
-            })
-            .collect()
-    } else {
-        Vec::new()
+    // A changed day after the edit, `by` later and with `lines` in place of its own of the same names.
+    let changed = |b: &[String], by: Duration, lines: &[String]| {
+        let one = |l: &String| {
+            let name = name_of(l);
+            if !top_level(l) {
+                return l.clone();
+            }
+            match lines.iter().find(|new| name_of(new) == name) {
+                Some(new) => new.clone(),
+                None if name == "DTSTART" || name == "DTEND" => shifted_line(l, by, tz),
+                None => l.clone(),
+            }
+        };
+        let mut lines: Vec<String> = b.iter().map(one).collect();
+        follow_texts(&mut lines, &[occ, &p.master], draft);
+        plain(&lines)
+    };
+    let later = p.later_instances();
+    let moved = later
+        .iter()
+        .filter(|(_, at, _)| repeats && !stays.contains(at));
+    // An extra date can fall on a day of the rule, and an event has one changed day at a place.
+    let mut taken = BTreeSet::new();
+    let moved = moved.filter_map(|(_, at, b)| {
+        let by = follow.by(*at)?;
+        let line = b
+            .iter()
+            .find(|l| top_level(l) && name_of(l) == "RECURRENCE-ID")?;
+        let place = follow.line(line)?;
+        let (_, params, value) = split_line(&place)?;
+        let there = in_rule(value, &params) && taken.insert(wall_time(value, &params, tz));
+        there.then(|| changed(b, by, &[format!("UID:{new_uid}"), place]))
+    });
+    let moved = moved.collect();
+    let stay = |at: &NaiveDateTime| {
+        if let Some((_, _, b)) = later.iter().find(|(_, slot, _)| slot == at) {
+            return Some(changed(b, follow.by(*at)?, &[]));
+        }
+        let day = new_start + (*at - p.cut);
+        let edit = Edit {
+            occurrence: &Event {
+                start: *at,
+                ..occ.clone()
+            },
+            scope: Scope::This,
+            draft: &Draft {
+                start: day,
+                end: day + length,
+                zone: tz,
+                ..draft.clone()
+            },
+        };
+        patched(stored, &edit).map(|p| p.component)
     };
     Ok(Some(Split {
-        cut: p.cut(),
+        cut: p.cut(&stays),
         new_series: plain(&block),
         moved,
+        stays: stays.iter().filter_map(stay).collect(),
     }))
 }
 

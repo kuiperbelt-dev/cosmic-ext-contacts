@@ -3,6 +3,8 @@
 //! here is what every caller needs without a task model: finding a task's UID, cutting the VTODO out of a
 //! calendar wrapper, and checking a task off or on without touching any other line.
 
+use std::time::Instant;
+
 use chrono::{DateTime, Utc};
 
 use crate::text::{split_line, unfold};
@@ -22,6 +24,8 @@ pub struct TaskRead {
     pub todos: Vec<RawTodo>,
     /// False for a task list EDS says cannot be changed.
     pub writable: bool,
+    /// When EDS was asked for the tasks. What was written after this may be missing from `todos`.
+    pub began: Option<Instant>,
 }
 
 /// The lines of the first VTODO, from its BEGIN to its END, unfolded.

@@ -208,7 +208,8 @@ pub enum Reply {
         id: u64,
         result: Result<(), Error>,
         /// For a removed, changed or moved event: what was stored before, so [`Op::Restore`] can put it back. With
-        /// an error, the event is half written and nothing but [`Op::Restore`] has its old state.
+        /// an error, the event is half written and nothing but [`Op::Restore`] has its old state; when the error has
+        /// [`Error::not_kept_fields`], the change stands and this undoes it.
         saved: Option<Box<Saved>>,
     },
     /// The events or tasks of this calendar or task list (source UID) changed.
@@ -381,7 +382,8 @@ fn run(config: Config, rx: async_channel::Receiver<Request>, tx: async_channel::
             match &result {
                 Ok(()) => log.line(&format!("write {id}: ok, {} ms", t.elapsed().as_millis())),
                 Err(e) => {
-                    let half = saved.as_ref().map_or("", |_| ", half written");
+                    let half = saved.as_ref().is_some_and(|s| s.is_half());
+                    let half = if half { ", half written" } else { "" };
                     log.line(&format!("write {id}: failed: {e}{half}"));
                 }
             }

@@ -54,6 +54,7 @@
 - The app opens with the contact that was selected when it closed.
 - **Copy** (Ctrl+C) replaces **Copy as vCard**: pasted into an email or a note, a contact is readable text now. Apps that
   know vCards still get the whole card.
+- On Fedora, the command offered for installing Online Accounts uses dnf, not apt.
 
 ## 0.2.1 (2026-12-26)
 

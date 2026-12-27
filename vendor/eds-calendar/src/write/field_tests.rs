@@ -126,3 +126,105 @@ fn a_series_that_ends_as_the_one_event_takes_its_texts() {
         ["LOCATION:Room 4", "SUMMARY:Dentist"]
     );
 }
+
+#[test]
+fn another_length_or_all_day_for_all_reaches_the_day_it_was_set_on() {
+    let p = all(|d| d.end += Duration::minutes(30));
+    assert_eq!(
+        lines(&p.detached[0].1, &["DTSTART", "DTEND", "RECURRENCE-ID"]),
+        [
+            "DTEND;TZID=America/New_York:20270310T163000",
+            "DTSTART;TZID=America/New_York:20270310T140000",
+            "RECURRENCE-ID;TZID=America/New_York:20270310T090000"
+        ]
+    );
+    let p = all(|d| {
+        d.all_day = true;
+        d.start = dt("2027-03-10 00:00");
+        d.end = dt("2027-03-11 00:00");
+    });
+    assert_eq!(
+        lines(&p.detached[0].1, &["DTSTART", "DTEND", "RECURRENCE-ID"]),
+        [
+            "DTEND;VALUE=DATE:20270311",
+            "DTSTART;VALUE=DATE:20270310",
+            "RECURRENCE-ID;VALUE=DATE:20270310"
+        ]
+    );
+    // The dentist's hour does not move the series to another day.
+    assert!(p.component.contains("DTSTART;VALUE=DATE:20270308\r\n"));
+    // That day alone is all day; moving it leaves the series its hour.
+    let stored = format!("{SERIES}{DENTIST}")
+        .replace(
+            "DTSTART;TZID=America/New_York:20270310T140000",
+            "DTSTART;VALUE=DATE:20270310",
+        )
+        .replace(
+            "DTEND;TZID=America/New_York:20270310T160000",
+            "DTEND;VALUE=DATE:20270311",
+        );
+    let mut occurrence = parse_events(&stored, New_York).remove(1);
+    occurrence.recurrence_id = Some(dt("2027-03-10 09:00"));
+    let draft = Draft {
+        summary: "Dentist".into(),
+        location: "Room 4".into(),
+        description: String::new(),
+        all_day: true,
+        start: dt("2027-03-11 00:00"),
+        end: dt("2027-03-12 00:00"),
+        zone: New_York,
+        repeat: Repeat::Unchanged,
+        alarms: None,
+    };
+    let edit = Edit {
+        occurrence: &occurrence,
+        scope: Scope::All,
+        draft: &draft,
+    };
+    let p = patched(&stored, &edit).unwrap();
+    assert!(
+        p.component
+            .contains("DTSTART;TZID=America/New_York:20270309T090000\r\n")
+    );
+    assert_eq!(
+        lines(&p.detached[0].1, &["DTSTART", "RECURRENCE-ID"]),
+        [
+            "DTSTART;VALUE=DATE:20270311",
+            "RECURRENCE-ID;TZID=America/New_York:20270311T090000"
+        ]
+    );
+}
+
+/// The dentist's day renamed for all: a day that still says what the series says follows, too.
+#[test]
+fn a_title_changed_on_a_changed_day_reaches_days_with_the_series_title() {
+    let moved = DENTIST
+        .replace("20270310", "20270311")
+        .replace("Dentist", "Gym");
+    let stored = format!("{SERIES}{DENTIST}{moved}");
+    let mut occurrence = parse_events(&stored, New_York).remove(1);
+    occurrence.recurrence_id = Some(dt("2027-03-10 09:00"));
+    let draft = Draft {
+        summary: "Swim".into(),
+        location: "Room 4".into(),
+        description: String::new(),
+        all_day: false,
+        start: dt("2027-03-10 14:00"),
+        end: dt("2027-03-10 16:00"),
+        zone: New_York,
+        repeat: Repeat::Unchanged,
+        alarms: None,
+    };
+    let edit = Edit {
+        occurrence: &occurrence,
+        scope: Scope::All,
+        draft: &draft,
+    };
+    let p = patched(&stored, &edit).unwrap();
+    let titles: Vec<_> = p
+        .detached
+        .iter()
+        .map(|(_, t)| lines(t, &["SUMMARY"]))
+        .collect();
+    assert_eq!(titles, [["SUMMARY:Swim"], ["SUMMARY:Swim"]]);
+}

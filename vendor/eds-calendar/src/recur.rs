@@ -301,6 +301,33 @@ pub(crate) struct Ruled {
     extra: Vec<NaiveDateTime>,
 }
 
+/// From one day to the next in months, for a rule that has one day in each of its months or years: a day of the month,
+/// an nth weekday, or the day of its start. None for any other rule.
+pub(crate) fn once_a_month(rule: &str) -> Option<i64> {
+    let rule = parse_rule(rule, &series(rule, NaiveDateTime::MIN, Tz::UTC, false))?;
+    let named = match (&rule.by_day[..], &rule.by_monthday[..]) {
+        ([], [] | [_]) => true,
+        // In a year a weekday is counted from the year's start when no month is named.
+        ([(Some(_), _)], []) => rule.freq == Freq::Monthly || !rule.by_month.is_empty(),
+        _ => false,
+    };
+    let months = match rule.freq {
+        Freq::Monthly => rule.interval,
+        Freq::Yearly => rule.interval * 12,
+        Freq::Daily | Freq::Weekly => return None,
+    };
+    (named && rule.by_month.len() <= 1).then_some(months)
+}
+
+/// The day that a rule of [`once_a_month`] has in `month`, counted from the year 0; `day` is the one of a rule that
+/// names none.
+pub(crate) fn day_in_month(rule: &str, month: i64, day: u32) -> Option<NaiveDate> {
+    let rule = parse_rule(rule, &series(rule, NaiveDateTime::MIN, Tz::UTC, false))?;
+    let (year, month) = (month.div_euclid(12) as i32, month.rem_euclid(12) as u32 + 1);
+    let days = month_days(&rule, year, month, day);
+    days.first().copied()
+}
+
 impl Ruled {
     pub(crate) fn new(rule: &str, start: NaiveDateTime, tz: Tz, all_day: bool) -> Ruled {
         let event = series(rule, start, tz, all_day);
@@ -322,6 +349,44 @@ impl Ruled {
                 .rule
                 .as_ref()
                 .is_none_or(|r| starts(&self.event, r, at).contains(&at))
+    }
+
+    /// The last start of a rule that ends on a date.
+    pub(crate) fn last(&self) -> Option<NaiveDateTime> {
+        let rule = self.rule.as_ref()?;
+        starts(&self.event, rule, rule.until?).last().copied()
+    }
+
+    /// The first start of the rule at `from` or later.
+    pub(crate) fn next(&self, from: NaiveDateTime) -> Option<NaiveDateTime> {
+        let rule = self.rule.as_ref()?;
+        // Most rules have one within a year; a leap day can be eight away.
+        [400, 4_000, 40_000].into_iter().find_map(|days| {
+            let all = starts(&self.event, rule, from + Duration::days(days));
+            all.into_iter().find(|t| *t >= from)
+        })
+    }
+
+    /// True when the series has a start before `end` (at any time without one) that is not in `but`. So has a rule that
+    /// cannot be expanded.
+    pub(crate) fn has_other(&self, but: &[NaiveDateTime], end: Option<NaiveDateTime>) -> bool {
+        let Some(rule) = &self.rule else { return true };
+        let before = |t: &NaiveDateTime| end.is_none_or(|end| *t < end);
+        let other = |t: &NaiveDateTime| before(t) && !but.contains(t);
+        if self.extra.iter().any(other) {
+            return true;
+        }
+        // One more start than there are in `but` is enough to know.
+        let most = but.len() + 1;
+        let few = Rule {
+            count: Some(rule.count.map_or(most, |n| n.min(most))),
+            by_day: rule.by_day.clone(),
+            by_monthday: rule.by_monthday.clone(),
+            by_month: rule.by_month.clone(),
+            ..*rule
+        };
+        let stop = end.unwrap_or(self.event.start + Duration::days(40_000));
+        starts(&self.event, &few, stop).iter().any(other)
     }
 }
 

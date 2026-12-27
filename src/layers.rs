@@ -136,7 +136,7 @@ impl App {
         };
         match (top, named) {
             (Top::Accounts, Named::Enter) if !captured => {
-                let command = eds::ACCOUNTS_INSTALL_COMMAND.to_string();
+                let command = eds::accounts_install_command().to_string();
                 self.launch(crate::actions::Launch::Copy(command))
             }
             (Top::Import, Named::Enter) if !captured => match self.import_primary() {

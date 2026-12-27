@@ -1495,6 +1495,7 @@ dependencies = [
  "async-channel",
  "async-executor",
  "async-io",
+ "eds-calendar",
  "futures-lite",
  "serde",
  "zbus 5.19.0",

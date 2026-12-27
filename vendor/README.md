@@ -6,7 +6,7 @@ source.
 
 | Path | What it is | Source commit | License |
 |---|---|---|---|
-| `eds-calendar/` | Evolution Data Server over D-Bus; Contacts uses its account health and sign-in rules | cosmic-ext-eds a236b8c6696dd3935508cda3df9a9150f876b8fe | GPL-3.0-or-later |
+| `eds-calendar/` | Evolution Data Server over D-Bus; Contacts uses its account health and sign-in rules | cosmic-ext-eds f9d4d78206fa96b535cd6eea9d19bd20b6643dd2 | GPL-3.0-or-later |
 | `account-bar/` | the warning bar and mark for an online account that is not working | the same | GPL-3.0-or-later |
 | `fake-goa.py` | a stand-in Online Accounts for tests | the same | GPL-3.0-or-later |
 | `cosmic-ext-parts/` | menus, drawer, sidebar, search box and empty page; copied by that repository's `tools/copy-to.sh` | named in its `SOURCE` | GPL-3.0-or-later |

@@ -27,6 +27,7 @@ pub mod cache;
 mod check;
 mod client;
 pub mod clock;
+mod follow;
 mod gate;
 mod half;
 pub mod health;
@@ -62,7 +63,9 @@ mod winzones;
 mod worker;
 pub mod write;
 
-pub use accounts::{ACCOUNTS_INSTALL_COMMAND, online_accounts_installed, open_online_accounts};
+pub use accounts::{
+    accounts_install_command, online_accounts_installed, open_online_accounts, program_installed,
+};
 pub use async_channel::Receiver;
 pub use check::{Check, Look, Missing, Unfinished};
 pub use chrono_tz::Tz;

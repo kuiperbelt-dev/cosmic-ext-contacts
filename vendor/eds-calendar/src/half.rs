@@ -16,6 +16,12 @@ use crate::write::rid_of;
 pub(crate) struct Halves(Vec<(Source, Saved)>);
 
 impl Saved {
+    /// True for what a change that failed left, and not one that stands without some days or fields.
+    pub(crate) fn is_half(&self) -> bool {
+        let stands = self.modified.is_some() && self.unfinished.is_none();
+        self.missing.is_empty() && !stands
+    }
+
     /// True when the occurrence `day` ([`Op::day`]) is there only since the half change this is of. A change made
     /// from that one is written to what is there, and what was kept stays kept.
     pub fn is_half_way(&self, day: Option<&Event>) -> bool {
@@ -30,8 +36,7 @@ impl Saved {
 impl Halves {
     /// Remembers what a failed write in `source` left.
     pub fn keep(&mut self, source: &Source, saved: &Saved) {
-        // Nothing of that change is half written.
-        if !saved.missing.is_empty() {
+        if !saved.is_half() {
             return;
         }
         self.take(&source.uid, saved.uid().as_deref());

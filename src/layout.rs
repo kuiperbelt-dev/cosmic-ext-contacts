@@ -162,6 +162,19 @@ pub enum StripSlot {
     Dot,
 }
 
+/// The room under the strip that a message at the bottom of the window covers.
+const STRIP_FOOT: f32 = 64.0;
+
+/// The room a strip of `entries` leaves free under itself in a column `height` tall: what a message covers, when
+/// every entry still fits above it, and none otherwise.
+pub fn strip_foot(entries: usize, height: f32) -> f32 {
+    if (height - STRIP_FOOT) / STRIP_SLOT_MIN >= entries as f32 {
+        STRIP_FOOT
+    } else {
+        0.0
+    }
+}
+
 /// The slots of a strip of `entries` entries in a column `height` tall. All entries when each can have a slot of
 /// at least `STRIP_SLOT_MIN`; otherwise an odd number of slots, letters spread evenly from the first entry to the
 /// last with a dot between each two.
@@ -207,6 +220,18 @@ pub enum Zone {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_strip_stays_clear_of_messages_only_while_every_letter_fits() {
+        assert_eq!(
+            strip_foot(30, 30.0 * STRIP_SLOT_MIN + STRIP_FOOT),
+            STRIP_FOOT
+        );
+        assert_eq!(
+            strip_foot(30, 30.0 * STRIP_SLOT_MIN + STRIP_FOOT - 1.0),
+            0.0
+        );
+    }
 
     #[test]
     fn widths_pick_the_layout_at_the_documented_edges() {

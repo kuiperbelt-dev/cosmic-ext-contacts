@@ -46,6 +46,7 @@
 - The selected row keeps only the last name bold.
 - A contact known only by a number shows the person picture, not digits.
 - The offline mark is a plain symbol like the other marks.
+- The letters at the edge stay above the message at the bottom when there is room.
 
 ## 0.2.1 (2026-12-26)
 

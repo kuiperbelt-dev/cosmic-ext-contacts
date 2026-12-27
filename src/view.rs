@@ -814,7 +814,8 @@ fn letter_strip(app: &App) -> Element<'_, Message> {
         .align_x(Alignment::Center)
         .width(Length::Fixed(STRIP_W))
         .height(Length::Fill);
-    for slot in layout::strip_slots(entries.len(), app.state.view_h) {
+    let foot = layout::strip_foot(entries.len(), app.state.view_h);
+    for slot in layout::strip_slots(entries.len(), app.state.view_h - foot) {
         let (label, target) = match slot {
             StripSlot::Letter(i) => (
                 entries[i].0.to_string(),
@@ -831,7 +832,10 @@ fn letter_strip(app: &App) -> Element<'_, Message> {
             None => Element::from(cell),
         });
     }
-    col.into()
+    container(col)
+        .height(Length::Fill)
+        .padding(cosmic::iced::Padding::ZERO.bottom(foot))
+        .into()
 }
 
 pub(crate) fn avatar<'a>(

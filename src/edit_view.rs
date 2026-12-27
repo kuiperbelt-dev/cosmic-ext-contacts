@@ -703,10 +703,14 @@ fn names_under_picture<'a>(s: &'a Session, id: widget::Id) -> Element<'a, Messag
         .align_y(Alignment::Center);
     if !s.company {
         last = last.push(
-            input(fl!("edit-prefix"), &f.name.prefix, |v| {
-                Op::Text(Text::Prefix, v)
-            })
-            .width(Length::Fixed(96.0)),
+            // The title gives way when Person and Company need the room.
+            container(
+                input(fl!("edit-prefix"), &f.name.prefix, |v| {
+                    Op::Text(Text::Prefix, v)
+                })
+                .width(Length::Fill),
+            )
+            .max_width(96.0),
         );
     }
     container(col.push(last.push(kind)))

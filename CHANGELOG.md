@@ -8,6 +8,8 @@
 - **Search…** is now in the Edit menu, and **Show sidebar** has a check mark.
 - A sidebar you hid stays hidden when the window gets narrower and wider again.
 - Rows have the corners you chose in the COSMIC settings.
+- Names too long for the list end in an ellipsis.
+- **Person** and **Company** are no longer cut off in a narrow window.
 
 ## 0.2.1 (2026-12-26)
 

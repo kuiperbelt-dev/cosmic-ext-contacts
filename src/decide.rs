@@ -704,7 +704,10 @@ mod tests {
         assert_eq!(default_book(&books, "").as_deref(), Some("dav"));
         assert_eq!(default_book(&books, "gone").as_deref(), Some("dav"));
         // A choice made before stands, whichever it was.
-        assert_eq!(default_book(&books, LOCAL_BOOK).as_deref(), Some(LOCAL_BOOK));
+        assert_eq!(
+            default_book(&books, LOCAL_BOOK).as_deref(),
+            Some(LOCAL_BOOK)
+        );
         assert_eq!(default_book(&books, "dav").as_deref(), Some("dav"));
         assert_eq!(default_book(&books, "ro").as_deref(), Some("dav"));
     }
@@ -718,7 +721,10 @@ mod tests {
         assert_eq!(default_book(&[signed_out], "").as_deref(), Some("dav"));
         let broken = online("dav", true, Status::Error);
         assert_eq!(default_book(&[broken], "dav"), None);
-        assert_eq!(default_book(&[online("ro", false, Status::Ready)], ""), None);
+        assert_eq!(
+            default_book(&[online("ro", false, Status::Ready)], ""),
+            None
+        );
     }
 
     #[test]

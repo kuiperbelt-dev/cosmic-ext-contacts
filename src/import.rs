@@ -813,9 +813,8 @@ mod tests {
     }
 
     fn named(uid: &str, name: &str, lines: &str) -> Incoming {
-        let text = format!(
-            "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:{uid}\r\nFN:{name}\r\n{lines}END:VCARD\r\n"
-        );
+        let text =
+            format!("BEGIN:VCARD\r\nVERSION:3.0\r\nUID:{uid}\r\nFN:{name}\r\n{lines}END:VCARD\r\n");
         Incoming {
             uid: uid.into(),
             text,
@@ -838,15 +837,17 @@ mod tests {
             "Ann Placeholder",
             "TEL:+1 (555) 010-2030\r\nEMAIL:ann@example.test\r\n",
         )];
-        let file = [
-            named("f1", "ann  placeholder", "TEL:1-555-010-2030\r\n"),
-        ];
+        let file = [named("f1", "ann  placeholder", "TEL:1-555-010-2030\r\n")];
         assert_eq!(placed(&file, &book), [there("b1")]);
         let file = [named("f2", "Ann Placeholder", "EMAIL:Ann@Example.Test\r\n")];
         assert_eq!(placed(&file, &book), [there("b1")]);
         // Another number and address, or the same ones under another name.
         let file = [
-            named("f3", "Ann Placeholder", "TEL:+1 555 999 9999\r\nEMAIL:a2@example.test\r\n"),
+            named(
+                "f3",
+                "Ann Placeholder",
+                "TEL:+1 555 999 9999\r\nEMAIL:a2@example.test\r\n",
+            ),
             named("f4", "Bo Placeholder", "TEL:+1 555 010 2030\r\n"),
         ];
         assert_eq!(placed(&file, &book), [Place::New, Place::New]);
@@ -856,7 +857,11 @@ mod tests {
     fn a_person_twice_in_one_file_comes_in_once() {
         let file = [
             named("a", "Cas Placeholder", "EMAIL:cas@example.test\r\n"),
-            named("b", "Cas Placeholder", "EMAIL:cas@example.test\r\nTEL:555 1\r\n"),
+            named(
+                "b",
+                "Cas Placeholder",
+                "EMAIL:cas@example.test\r\nTEL:555 1\r\n",
+            ),
             // Matches the second card only, which is not kept itself.
             named("c", "Cas Placeholder", "TEL:5551\r\n"),
             named("d", "Dee Placeholder", "EMAIL:cas@example.test\r\n"),

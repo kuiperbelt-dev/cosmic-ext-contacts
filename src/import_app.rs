@@ -373,7 +373,8 @@ impl App {
                     After::Stored if imp.replacing => imp.counts.updated += 1,
                     After::Stored => {
                         imp.counts.added += 1;
-                        if let SaveOutcome::Saved { card } | SaveOutcome::WaitingToSync { card } = &o
+                        if let SaveOutcome::Saved { card } | SaveOutcome::WaitingToSync { card } =
+                            &o
                         {
                             imp.added.push(Card::parse(card).contact().uid.clone());
                         }

@@ -174,7 +174,11 @@ fn clearing_a_search_scrolls_to_the_open_contact() {
     assert_eq!(scroll, Some(s.offset));
     let row = s.lines().position(&id("p", "u150")).unwrap();
     let top = s.lines().top(row);
-    assert!(top > s.offset && top < s.offset + s.view_h, "{top} {}", s.offset);
+    assert!(
+        top > s.offset && top < s.offset + s.view_h,
+        "{top} {}",
+        s.offset
+    );
     // A contact near the top needs no scrolling.
     s.set_query("Name001");
     s.set_query("");

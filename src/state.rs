@@ -688,7 +688,8 @@ impl State {
 
     /// Enter in a search of a narrow window shows the card of the hit.
     pub fn open_hit(&mut self) {
-        if self.layout == Layout::Narrow && !self.query.trim().is_empty() && self.selected.is_some() {
+        if self.layout == Layout::Narrow && !self.query.trim().is_empty() && self.selected.is_some()
+        {
             self.pane = Pane::Card;
             self.zone = Zone::Card;
         }

@@ -909,7 +909,8 @@ fn framed_form<'a>(
         fl!("menu-save")
     };
     let done = button::suggested(done_label).on_press_maybe(
-        s.can_save().then_some(Message::Edit(crate::edit_app::EditMsg::Done)),
+        s.can_save()
+            .then_some(Message::Edit(crate::edit_app::EditMsg::Done)),
     );
     let cancel = button::standard(fl!("edit-cancel"))
         .on_press_maybe((!busy).then_some(Message::Edit(crate::edit_app::EditMsg::Cancel)));

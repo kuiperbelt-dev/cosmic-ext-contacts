@@ -116,7 +116,11 @@ impl EditHost {
         if self.session.is_some() || self.history_job.is_some() {
             return None;
         }
-        if self.aside.as_ref().is_some_and(|a| a.latest && now < a.until) {
+        if self
+            .aside
+            .as_ref()
+            .is_some_and(|a| a.latest && now < a.until)
+        {
             return Some(Next::Form);
         }
         if let Some(seen) = self.deletes.latest_data() {
@@ -557,5 +561,4 @@ mod tests {
         host.open(Session::create("b"));
         assert_eq!(host.next_undo(now), None, "the form owns Ctrl+Z");
     }
-
 }

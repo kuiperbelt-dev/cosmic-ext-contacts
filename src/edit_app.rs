@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use contacts_core::{PhotoReader, Card, ContactId, Draft, DraftState, Drafts, Edit, Field, repair};
+use contacts_core::{Card, ContactId, Draft, DraftState, Drafts, Edit, Field, PhotoReader, repair};
 use cosmic::app::Task;
 use cosmic::widget;
 use cosmic::widget::toaster::Toast;

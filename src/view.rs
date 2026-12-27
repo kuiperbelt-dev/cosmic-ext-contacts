@@ -1,6 +1,6 @@
 //! The widgets: header, sidebar, list, card and settings, built from `App`'s state.
 
-use contacts_core::{DraftState, ContactId, Heading, Kind};
+use contacts_core::{ContactId, DraftState, Heading, Kind};
 use cosmic::iced::advanced::text::{Ellipsize, EllipsizeHeightLimit};
 use cosmic::iced::core::text::Wrapping;
 use cosmic::iced::{Alignment, Length};
@@ -1328,14 +1328,10 @@ pub fn settings(app: &App) -> Element<'_, Message> {
                 fl!("settings-default-book"),
                 widget::dropdown(
                     app.writable_books().0,
-                    app.writable_books()
-                        .1
-                        .iter()
-                        .position(|u| {
-                            let books = app.state.targets();
-                            crate::decide::default_book(&books, &cfg.default_book).as_ref()
-                                == Some(u)
-                        }),
+                    app.writable_books().1.iter().position(|u| {
+                        let books = app.state.targets();
+                        crate::decide::default_book(&books, &cfg.default_book).as_ref() == Some(u)
+                    }),
                     Message::SetDefaultBook,
                 ),
             ))

@@ -246,7 +246,7 @@ pub enum Message {
     SetMap(usize),
     SetDefaultBook(usize),
     ConfigChanged(Config),
-    Surface(cosmic::surface::Action),
+    Surface(cosmic::surface::Action<Message>),
     /// A divider was pressed: a drag starts.
     DividerPress(Divider),
     /// The pointer is over a divider, or left it.
@@ -275,7 +275,7 @@ pub struct App {
     core: Core,
     pub state: State,
     keybinds: HashMap<KeyBind, MenuAction>,
-    pub(crate) menus: Menus,
+    pub(crate) menus: Menus<Message>,
     /// `keybinds` relabeled for the menus' shortcut text.
     menu_keys: HashMap<KeyBind, MenuAction>,
     /// The drawer that is open.
@@ -694,6 +694,8 @@ impl Application for App {
     fn init(mut core: Core, flags: Cli) -> (Self, Task<Message>) {
         crate::fl::init();
         core.set_header_title(String::new());
+        // The sidebar is the app's own. libcosmic keeps 15 px at the left for its navigation bar, even an empty one.
+        core.nav_bar_set_toggled(false);
         let config = Config::load();
         let mut state = State::new(config, DEFAULT_SIZE.0);
         state.view_h = DEFAULT_SIZE.1 - HEADER_H;

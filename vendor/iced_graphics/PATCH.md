@@ -1,6 +1,6 @@
 # iced_graphics patch
 
-Source: `iced/graphics` of github.com/pop-os/libcosmic at the revision pinned in the root `Cargo.toml`.
+Source: `iced/graphics` of github.com/pop-os/libcosmic at the revision in the root `Cargo.lock` (b713738b).
 
 Changes:
 

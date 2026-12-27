@@ -104,10 +104,10 @@ impl App {
         top(self.open_layers())
     }
 
-    /// Escape closes the top thing only. `captured`: a widget used the key press, which matters only when
+    /// Escape closes the top thing only. `captured`: a widget used the key press, which matters for a menu and when
     /// nothing is open.
     pub(crate) fn escape(&mut self, captured: bool) -> Task<Message> {
-        if self.menus.close() {
+        if self.menus.escape(captured) {
             return Task::none();
         }
         match self.top_layer() {

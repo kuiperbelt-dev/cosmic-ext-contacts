@@ -58,7 +58,7 @@ impl<M: Clone + 'static> Page<M> {
             .push_maybe((!buttons.is_empty()).then(|| {
                 flex_row(buttons)
                     .spacing(sp.space_xs)
-                    .justify_content(JustifyContent::Center)
+                    .justify_content(JustifyContent::CENTER)
             }));
         container(body)
             .center_x(Length::Fill)

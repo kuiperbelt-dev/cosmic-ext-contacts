@@ -37,10 +37,11 @@ dpkg -L cosmic-ext-contacts | sort > /tmp/files
 dpkg-query -W -f="\${Conffiles}" cosmic-ext-contacts | awk "NF {print \$1}" > /tmp/conffiles
 echo "conffiles: $(tr "\n" " " < /tmp/conffiles)"
 for f in /usr/bin/cosmic-ext-contacts \
+    /usr/share/applications/dev.kuiperbelt.Contacts.desktop \
     /usr/share/applications/io.github.prestonbrown.cosmic_ext_contacts.desktop \
-    /usr/share/icons/hicolor/scalable/apps/io.github.prestonbrown.cosmic_ext_contacts.svg \
-    /usr/share/icons/hicolor/symbolic/apps/io.github.prestonbrown.cosmic_ext_contacts-symbolic.svg \
-    /usr/share/metainfo/io.github.prestonbrown.cosmic_ext_contacts.metainfo.xml \
+    /usr/share/icons/hicolor/scalable/apps/dev.kuiperbelt.Contacts.svg \
+    /usr/share/icons/hicolor/symbolic/apps/dev.kuiperbelt.Contacts-symbolic.svg \
+    /usr/share/metainfo/dev.kuiperbelt.Contacts.metainfo.xml \
     /usr/share/doc/cosmic-ext-contacts/copyright; do
     test -e "$f" || { echo "missing $f"; exit 1; }
 done

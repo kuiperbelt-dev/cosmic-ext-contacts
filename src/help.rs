@@ -191,7 +191,7 @@ mod tests {
 
     #[test]
     fn about_says_what_the_metainfo_file_says() {
-        let meta = include_str!("../res/io.github.prestonbrown.cosmic_ext_contacts.metainfo.xml");
+        let meta = include_str!("../res/dev.kuiperbelt.Contacts.metainfo.xml");
         for (tag, text) in [
             ("name", fl!("app-title")),
             ("summary", fl!("about-comments")),

@@ -482,7 +482,7 @@ At scale 2 the fixed software renderer is fast enough for 60 Hz but not for 120 
 
 - **.deb first**, with the same `debian/` layout as Sextant: one package with the app, the applet, a
   `text/vcard` file association and icons. Version 0.1.0 ships the app and its icons; the file association comes
-  with import and the applet with its milestone. App id `io.github.prestonbrown.cosmic_ext_contacts`: libcosmic builds the single-instance D-Bus object path from the id and does not turn hyphens into underscores, so a hyphenated id cannot start.
+  with import and the applet with its milestone. App id `dev.kuiperbelt.Contacts`: libcosmic builds the single-instance D-Bus object path from the id and does not turn hyphens into underscores, so a hyphenated id cannot start.
 - Depends on `evolution-data-server`. Recommends `gnome-online-accounts-gtk`.
 - License GPL-3.0-or-later, as Sextant.
 - **Flatpak, later.** EDS stays on the host, and the sandbox must be allowed to talk to it. GNOME Contacts'

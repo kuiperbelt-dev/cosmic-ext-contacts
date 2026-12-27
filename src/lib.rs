@@ -42,8 +42,8 @@ pub mod view;
 
 /// The application id, also the cosmic-config id and the D-Bus name of the single running window. libcosmic turns the
 /// id into an object path by replacing dots with slashes and does not replace hyphens, which a path may not hold,
-/// so the id uses underscores.
-pub const APP_ID: &str = "io.github.prestonbrown.cosmic_ext_contacts";
+/// so the id has none.
+pub const APP_ID: &str = "dev.kuiperbelt.Contacts";
 
 /// UTC time of day with milliseconds, for log lines.
 pub use eds::clock;

@@ -1,0 +1,10 @@
+# The app under its ID up to version 0.2.1, for what still names it: a pin in the dock.
+# No StartupWMClass and no MimeType: this entry offers itself nowhere. Goes away with version 0.2.4.
+[Desktop Entry]
+Type=Application
+Name=Contacts
+Exec=cosmic-ext-contacts
+Icon=dev.kuiperbelt.Contacts
+Terminal=false
+NoDisplay=true
+StartupNotify=true

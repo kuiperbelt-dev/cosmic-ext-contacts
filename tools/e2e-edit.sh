@@ -147,7 +147,7 @@ rig_start --local 20 --dav 12 --ro 3 --proxy --photos 3
 . <(grep -E '^RIG_' "$RIG/ports.env" | sed 's/^/export /')
 echo pass > "$RIG/proxy-mode"
 # New contacts and imports go to the local book, where the scenes count them; a server's book would be first choice.
-cfg=$RIG/config/cosmic/io.github.prestonbrown.cosmic_ext_contacts/v1
+cfg=$RIG/config/cosmic/dev.kuiperbelt.Contacts/v1
 use_book() { mkdir -p "$cfg" && printf '"%s"' "$1" > "$cfg/default_book"; }
 use_book $BOOK
 proxy_start() {

@@ -177,7 +177,7 @@ Both work for read-only books too.
 
 Open **View > Settings…** (Ctrl+comma).
 
-- **Sort by** first or last name.
+- **Sort by** last or first name. Last name is the default.
 - **Show names as** "First Last" or "Last, First".
 - **Save in**: the book for new contacts.
 - **Open addresses in**: a maps app, OpenStreetMap in the browser, or automatic.

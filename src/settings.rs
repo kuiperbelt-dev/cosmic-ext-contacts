@@ -9,8 +9,8 @@ use crate::actions::MapChoice;
 /// Which name the list is sorted by.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SortBy {
-    #[default]
     First,
+    #[default]
     Last,
 }
 
@@ -52,7 +52,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Config {
-            sort: SortBy::First,
+            sort: SortBy::Last,
             name_order: NameOrder::FirstLast,
             map: MapChoice::Automatic,
             default_book: String::new(),

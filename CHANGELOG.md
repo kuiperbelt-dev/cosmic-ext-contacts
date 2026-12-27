@@ -2,6 +2,7 @@
 
 ## 0.2.2 (not released yet)
 
+- People are sorted by last name unless you choose first name in Settings.
 - Settings, keyboard shortcuts and About open beside the list and the card when the window has room.
 - The sidebar looks like those of the COSMIC apps. Enter and Space open the row you are on.
 - In a narrow window the search is a magnifier in the header. Esc clears the search, and Esc again closes it.

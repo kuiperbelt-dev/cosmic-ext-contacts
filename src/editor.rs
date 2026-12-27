@@ -519,9 +519,12 @@ impl Session {
             .map(|i| Spot::Entry(ListKind::Dates, i))
     }
 
-    /// Gives `spot` a name of its own, so that the keyboard can be put there.
+    /// Names the field at `spot`, so that the keyboard can be put there.
     pub fn point_at(&mut self, spot: Spot) -> cosmic::widget::Id {
-        let id = cosmic::widget::Id::unique();
+        let id = cosmic::widget::Id::new(match spot {
+            Spot::Opt(Opt::Notes) => "edit-pointed-notes",
+            _ => "edit-pointed-field",
+        });
         self.spot = Some((spot, id.clone()));
         id
     }

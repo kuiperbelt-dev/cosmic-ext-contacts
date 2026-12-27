@@ -178,19 +178,23 @@ impl App {
                 seq: import,
                 book,
                 added,
+                replaced,
             } => {
                 let refused = self.refuse_delete(&book);
                 let rx = refused.is_none().then(|| {
                     self.eds.take_back(eds::TakeBack {
                         book: book.clone(),
                         added: added.clone(),
+                        replaced: replaced.clone(),
                         same: crate::import::unchanged(),
+                        matcher: crate::import::matcher(),
                     })
                 });
                 let step = Step::Imported {
                     seq: import,
                     book,
                     added,
+                    replaced,
                 };
                 let Some(rx) = rx else {
                     self.restore_step(redo, step);
@@ -433,7 +437,13 @@ impl App {
 
 /// What came of undoing an import, one part for each thing that happened.
 fn taken_back_text(t: &eds::Tally) -> String {
-    let mut parts = vec![fl!("import-removed", count = t.removed)];
+    let mut parts = Vec::new();
+    if t.removed > 0 || t.restored == 0 {
+        parts.push(fl!("import-removed", count = t.removed));
+    }
+    if t.restored > 0 {
+        parts.push(fl!("import-restored", count = t.restored));
+    }
     if t.kept > 0 {
         parts.push(fl!("import-kept", count = t.kept));
     }
@@ -513,24 +523,27 @@ mod tests {
 
     #[test]
     fn the_message_after_undoing_an_import_says_what_was_left() {
-        let said = |removed, kept, failed| {
+        let said = |removed, restored, kept, failed| {
             taken_back_text(&eds::Tally {
                 removed,
+                restored,
                 kept,
                 failed,
                 gone: 0,
             })
             .replace(['\u{2068}', '\u{2069}'], "")
         };
-        assert_eq!(said(3, 0, 0), "Removed 3 contacts");
+        assert_eq!(said(3, 0, 0, 0), "Removed 3 contacts");
         assert_eq!(
-            said(40, 2, 0),
+            said(40, 0, 2, 0),
             "Removed 40 contacts · 2 changed since were kept"
         );
         assert_eq!(
-            said(1, 1, 5),
+            said(1, 0, 1, 5),
             "Removed 1 contact · 1 changed since was kept · Could not undo 5"
         );
+        assert_eq!(said(0, 40, 0, 0), "Restored 40");
+        assert_eq!(said(3, 40, 0, 0), "Removed 3 contacts · Restored 40");
     }
 
     #[test]

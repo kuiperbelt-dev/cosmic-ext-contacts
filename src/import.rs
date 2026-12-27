@@ -353,32 +353,9 @@ pub fn keeping(stored: &Card, incoming: &Incoming) -> Incoming {
     }
 }
 
-/// The card to write over `existing`: `incoming`, with the lines EDS keeps about the stored one (its ETag among
-/// them), without which a server refuses the change.
+/// The card to write over `existing`: `incoming`, with what EDS keeps about the stored one.
 pub fn replacement(existing: &Card, incoming: &Incoming) -> String {
-    let doc = existing.document();
-    let mut bookkeeping = String::new();
-    for i in 0..doc.len() {
-        let (Some(line), Some(logical)) = (doc.line(i), doc.logical(i)) else {
-            continue;
-        };
-        let kept_by_eds = Prop::parse(&logical).is_some_and(|p| {
-            p.name
-                .to_ascii_uppercase()
-                .starts_with(b"X-EVOLUTION-WEBDAV-")
-        });
-        if kept_by_eds {
-            bookkeeping.push_str(String::from_utf8_lossy(line).trim_end_matches(['\r', '\n']));
-            bookkeeping.push_str("\r\n");
-        }
-    }
-    let mut text = incoming.text.clone();
-    let end = text
-        .to_ascii_uppercase()
-        .rfind("END:VCARD")
-        .unwrap_or(text.len());
-    text.insert_str(end, &bookkeeping);
-    text
+    eds::with_bookkeeping(&String::from_utf8_lossy(existing.bytes()), &incoming.text)
 }
 
 fn digits(s: &str) -> String {

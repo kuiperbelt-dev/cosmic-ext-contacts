@@ -39,8 +39,8 @@ pub use steps::{
     SaveOutcome, etag_of, is_clean, is_permission_denied, is_put_refusal, is_refusal_code,
     is_rejected, is_transient, is_unreachable, same_card, without_etag,
 };
-pub use vcard::card_uid;
-pub use writer::{TakeBack, TakenBack, Tally};
+pub use vcard::{card_uid, with_bookkeeping};
+pub use writer::{Replaced, TakeBack, TakenBack, Tally};
 
 pub use async_channel::Receiver;
 

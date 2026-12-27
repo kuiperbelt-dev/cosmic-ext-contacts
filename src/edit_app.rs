@@ -114,6 +114,7 @@ pub enum Step {
         book: String,
         /// The contacts added, as saved, with their pictures inside.
         added: Vec<String>,
+        replaced: Vec<eds::Replaced>,
     },
 }
 

@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 
 use async_io::Timer;
 use eds::{
-    Book, Config, DeleteOutcome, Event, Handle, PhotoRoots, Save, SaveOutcome, Status, TakeBack,
-    TakenBack, Tally, Unavailable,
+    Book, Config, DeleteOutcome, Event, Handle, PhotoRoots, Replaced, Save, SaveOutcome, Status,
+    TakeBack, TakenBack, Tally, Unavailable,
 };
 use futures_lite::future;
 
@@ -203,12 +203,46 @@ fn a_card_that_changed_on_the_server_is_not_deleted() {
     assert_eq!(f.proxy.count("DELETE"), 0);
 }
 
+#[test]
+fn what_an_import_wrote_over_comes_back_unless_it_changed_since() {
+    let f = Fixture::new();
+    let mut replaced = Vec::new();
+    for uid in [UID, "rig-dav-00002"] {
+        let old = f.card(DAV, uid);
+        let written = saved_card(f.save(DAV, Some(&old), &with_note(&old, "from the file")));
+        replaced.push(Replaced { written, old });
+    }
+    f.put_on_server("rig-dav-00002", &card("rig-dav-00002", "Bryn Theirs"));
+    let mut what = taking_back(Vec::new());
+    what.replaced = replaced;
+    let tally = TakenBack::Done(Tally {
+        restored: 1,
+        kept: 1,
+        ..Tally::default()
+    });
+    assert_eq!(recv(&f.s.handle.take_back(what.clone()), 120), tally);
+    assert_eq!(
+        f.server_note("book", UID).as_deref(),
+        Some("Made-up contact number 1.")
+    );
+    assert!(
+        f.rig
+            .server_card("book", "rig-dav-00002")
+            .unwrap()
+            .contains("FN:Bryn Theirs")
+    );
+    // Asked a second time, what is back already counts as back.
+    assert_eq!(recv(&f.s.handle.take_back(what), 120), tally);
+}
+
 /// An import of `added`, as EDS saved them, taken back where a card is the same when its text is.
 fn taking_back(added: Vec<String>) -> TakeBack {
     TakeBack {
         book: DAV.into(),
         added,
-        same: Arc::new(|saved, now| eds::same_card(saved, now)),
+        replaced: Vec::new(),
+        same: Arc::new(|saved, now| note_of(saved) == note_of(now) && fn_of(saved) == fn_of(now)),
+        matcher: Arc::new(|intended, stored| fn_of(intended) == fn_of(stored)),
     }
 }
 
@@ -225,7 +259,7 @@ fn an_import_is_taken_back_except_for_the_contacts_changed_since() {
             removed,
             gone,
             kept,
-            failed: 0,
+            ..Tally::default()
         })
     };
     assert_eq!(

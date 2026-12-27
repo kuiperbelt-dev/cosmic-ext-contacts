@@ -78,11 +78,13 @@ pub struct Import {
     places: Vec<Place>,
     /// The contacts this import added, as saved, which Undo removes.
     added: Vec<String>,
+    /// The contacts it wrote over, which Undo puts back.
+    replaced: Vec<eds::Replaced>,
     stage: Stage,
     /// The card being saved, or the next one.
     next: usize,
-    /// The save in flight replaces a card.
-    replacing: bool,
+    /// What the card being written over held, when the save in flight replaces one.
+    replacing: Option<String>,
     counts: Counts,
     /// The names of the cards that could not be saved.
     failed: Vec<String>,
@@ -306,6 +308,7 @@ impl App {
                 self.import = Some(Import {
                     places,
                     added: Vec::new(),
+                    replaced: Vec::new(),
                     file,
                     parsed,
                     names,
@@ -314,7 +317,7 @@ impl App {
                     update: false,
                     stage: Stage::Confirm,
                     next: 0,
-                    replacing: false,
+                    replacing: None,
                     counts: Counts::default(),
                     failed: Vec::new(),
                     renamed: None,
@@ -361,7 +364,7 @@ impl App {
                     return Task::none();
                 };
                 let card = &imp.parsed.cards[imp.next];
-                let can_rename = !imp.replacing
+                let can_rename = imp.replacing.is_none()
                     && imp.renamed != Some(imp.next)
                     && import::plain_uid(&card.uid).is_some();
                 match after_save(&o, imp.waits, can_rename) {
@@ -377,7 +380,18 @@ impl App {
                         imp.renamed = Some(imp.next);
                         return self.import_next();
                     }
-                    After::Stored if imp.replacing => imp.counts.updated += 1,
+                    After::Stored if imp.replacing.is_some() => {
+                        imp.counts.updated += 1;
+                        if let SaveOutcome::Saved { card } | SaveOutcome::WaitingToSync { card } =
+                            &o
+                            && let Some(old) = imp.replacing.take()
+                        {
+                            imp.replaced.push(eds::Replaced {
+                                written: inline(card),
+                                old,
+                            });
+                        }
+                    }
                     After::Stored => {
                         imp.counts.added += 1;
                         if let SaveOutcome::Saved { card } | SaveOutcome::WaitingToSync { card } =
@@ -413,8 +427,14 @@ impl App {
                 self.ed.menu = None;
                 // A result that stayed on screen has been read; the message after it is for Undo.
                 let line = self.import.as_ref().and_then(|i| {
-                    matches!(i.stage, Stage::Done(_) if !i.added.is_empty())
-                        .then(|| fl!("import-added", count = i.counts.added))
+                    matches!(i.stage, Stage::Done(_) if !i.added.is_empty() || !i.replaced.is_empty())
+                        .then(|| {
+                            let mut line = vec![fl!("import-added", count = i.counts.added)];
+                            if i.counts.updated > 0 {
+                                line.push(fl!("import-updated", count = i.counts.updated));
+                            }
+                            line.join(" · ")
+                        })
                 });
                 return self.finish_import(line);
             }
@@ -464,7 +484,7 @@ impl App {
                 .or_else(|| plain.filter(|_| imp.renamed == Some(imp.next)))
                 .map(|uid| card.renamed(&uid));
             let card = renamed.as_ref().unwrap_or(card);
-            imp.replacing = existing.is_some();
+            imp.replacing = None;
             let save = match existing {
                 None => eds::Save {
                     book: book.clone(),
@@ -494,6 +514,7 @@ impl App {
                         }
                         imp.kept = Some(imp.next);
                     }
+                    imp.replacing = Some(String::from_utf8_lossy(&text).into_owned());
                     eds::Save {
                         book: book.clone(),
                         original: Some(String::from_utf8_lossy(old.bytes()).into_owned()),
@@ -536,14 +557,14 @@ impl App {
         self.finish_import(Some(lines.join(" · ")))
     }
 
-    /// Lets the import go. What it added is one step that Undo takes back, offered with `message`.
+    /// Lets the import go. What it wrote is one step that Undo takes back, offered with `message`.
     fn finish_import(&mut self, message: Option<String>) -> Task<Message> {
         let Some(imp) = self.import.take() else {
             return Task::none();
         };
         // The path of the old cards takes longer to read.
         let secs = if imp.backup.is_some() { 15 } else { 6 };
-        if imp.added.is_empty() {
+        if imp.added.is_empty() && imp.replaced.is_empty() {
             return match message {
                 Some(text) => self.toast(text, secs),
                 None => Task::none(),
@@ -555,6 +576,7 @@ impl App {
             seq,
             book: imp.books[imp.book].clone(),
             added: imp.added,
+            replaced: imp.replaced,
         });
         let Some(text) = message else {
             return Task::none();

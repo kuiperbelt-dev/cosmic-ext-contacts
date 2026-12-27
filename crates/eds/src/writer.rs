@@ -20,7 +20,7 @@ use crate::steps::{
     Action, DeleteJob, DeleteOutcome, Input, Matcher, RefreshWatch, Refreshed, SaveJob,
     SaveOutcome, is_clean, is_rejected, is_transient,
 };
-use crate::vcard::card_uid;
+use crate::vcard::{card_uid, with_bookkeeping};
 use crate::worker::{Link, Shared, list_sources};
 
 const BOOK_IFACE: &str = "org.gnome.evolution.dataserver.AddressBook";
@@ -107,13 +107,27 @@ pub struct TakeBack {
     pub book: String,
     /// The cards the import added, as EDS saved them.
     pub added: Vec<String>,
+    pub replaced: Vec<Replaced>,
     /// Whether the card as saved (first argument) and as it is now (second) say the same.
     pub same: Matcher,
+    /// Whether a card written back is there.
+    pub matcher: Matcher,
+}
+
+/// A card the import wrote over.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Replaced {
+    /// What the import wrote, as EDS saved it.
+    pub written: String,
+    /// What was there before, with its picture inside.
+    pub old: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Tally {
     pub removed: usize,
+    /// Replaced cards that hold what they held before.
+    pub restored: usize,
     /// Added cards that are not there.
     pub gone: usize,
     /// Cards changed since the import, which are left as they are.
@@ -314,7 +328,7 @@ impl Env {
                 let out = self.take_back(&what).await;
                 self.log.line(&format!(
                     "take back of {} finished {out:?} ms={}",
-                    what.added.len(),
+                    what.added.len() + what.replaced.len(),
                     started.elapsed().as_millis()
                 ));
                 reply.send(out);
@@ -360,6 +374,43 @@ impl Env {
                     Ok(Some(_)) => tally.failed += 1,
                     Err(reason) => return failed(reason),
                 }
+            }
+        }
+        for r in &t.replaced {
+            let Some(uid) = card_uid(&r.written) else {
+                return failed("no-uid".into());
+            };
+            let now = match self.read_card(book, &uid).await {
+                Ok(Some(now)) => now,
+                Ok(None) => {
+                    tally.gone += 1;
+                    continue;
+                }
+                Err(reason) => return failed(reason),
+            };
+            if (t.same)(&r.written, &now) {
+                let edited = with_bookkeeping(&now, &r.old);
+                let (mut job, first) =
+                    SaveJob::start(Some(now), edited, uid.clone(), remote, t.matcher.clone());
+                let out = self
+                    .drive(
+                        book,
+                        &uid,
+                        first,
+                        |i| job.step(i),
+                        || SaveOutcome::Unknown {
+                            reason: "matcher-panicked".into(),
+                        },
+                    )
+                    .await;
+                match out {
+                    SaveOutcome::Saved { .. } => tally.restored += 1,
+                    _ => tally.failed += 1,
+                }
+            } else if (t.same)(&r.old, &now) {
+                tally.restored += 1;
+            } else {
+                tally.kept += 1;
             }
         }
         // A book that went offline in between only queued the changes.

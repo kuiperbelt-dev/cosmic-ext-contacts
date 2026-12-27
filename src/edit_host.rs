@@ -551,6 +551,7 @@ mod tests {
             seq: 1,
             book: "b".into(),
             added: vec!["u".into()],
+            replaced: Vec::new(),
         });
         assert_eq!(host.next_undo(now), Some(Next::Import));
         assert_eq!(host.next_redo(), None);

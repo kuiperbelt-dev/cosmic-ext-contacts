@@ -307,6 +307,7 @@ import-kept = { $count ->
     [one] 1 changed since was kept
    *[other] { $count } changed since were kept
 }
+import-restored = Restored { $count }
 import-not-undone = Could not undo { $count }
 import-remove-failed = Could not undo the import
 import-updated = Replaced { $count }

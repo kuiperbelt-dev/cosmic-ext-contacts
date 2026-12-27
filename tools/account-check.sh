@@ -58,7 +58,7 @@ for theme in dark light; do
     vdesk key Escape > /dev/null; sleep 1.0
     click ${CLOSE_X:-1042} ${SIGNIN_Y:-97}
     shotas "account-bar-closed-$theme"
-    click ${LINK_X:-74} ${LINK_Y:-225}
+    click ${LINK_X:-74} ${LINK_Y:-185}
     check "with the bar closed, Sign in… under the account's book opens Online Accounts ($theme)" opened 2
     attention false
     check "signing in again is noticed ($theme)" logged_n "an account works again" 1

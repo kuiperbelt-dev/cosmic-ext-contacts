@@ -55,12 +55,13 @@ pub fn initials(name: &str) -> String {
         .split(|c: char| c.is_whitespace() || c == ',')
         .filter(|w| !w.is_empty() && (!is_title(w) || only_titles))
         .filter_map(|w| w.chars().find(|c| c.is_alphanumeric()));
-    let Some(first) = words.next() else {
+    let Some(first) = words.next().filter(|c| c.is_alphabetic()) else {
         return String::new();
     };
     let mut out: String = first.to_uppercase().collect();
     // Arabic letters join into one shape when written side by side, so a second initial would merge with the first.
-    if let (false, Some(last)) = (joins(first), words.next_back()) {
+    let last = words.filter(|c| c.is_alphabetic()).next_back();
+    if let (false, Some(last)) = (joins(first), last) {
         out.extend(last.to_uppercase());
     }
     out
@@ -348,7 +349,8 @@ mod tests {
         assert_eq!(initials("Ann ليلى"), "Aل");
         assert_eq!(initials("Placeholder, Ann"), "PA");
         assert_eq!(initials("  "), "");
-        assert_eq!(initials("(555) 0100"), "50");
+        assert_eq!(initials("(555) 0100"), "");
+        assert_eq!(initials("+1 555 0100"), "");
     }
 
     #[test]

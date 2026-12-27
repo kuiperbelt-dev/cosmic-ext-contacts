@@ -80,13 +80,13 @@ Default size 1080 × 720, minimum 360 × 480.
 │ All contacts  │ ★ Alex Example (Me)  │   (photo)  Jamie Sample        │
 │               │ A                    │   Example Co · Engineer        │
 │ ACCOUNTS      │ ◯ Ann Placeholder    │   [Mail] [Call] [Map]   [Edit] │
-│ Personal      │   Example Co         │                                │
+│ This computer │   Example Co         │                                │
 │ Work  🔒      │ J                    │   mobile   555 0100      ⧉     │
 │ This computer │ ● Jamie Sample       │   work     jamie@x.example  ✉  │
 │               │   Example Co         │   home     1 Main St       ⌖   │
 │ GROUPS        │                      │   birthday April 2             │
 │ Book club  12 │                      │   Groups   Book club           │
-│               │                      │   Saved in Personal            │
+│               │                      │   Saved on this computer       │
 └───────────────┴──────────────────────┴────────────────────────────────┘
 ```
 
@@ -223,7 +223,7 @@ Calls run off the UI thread with no short timeout. A save that got a 401 took 60
 |---|---|
 | Both sides changed different fields | Merged, saved, and a toast says "Combined with a newer version" |
 | Both changed the same field | The form stays open with a banner. Each clashing field shows Mine and Theirs, with theirs a click away. Save again writes against the newest version |
-| Deleted elsewhere | "This contact was deleted in Personal." Save as new, or Discard |
+| Deleted elsewhere | "This contact was deleted on this computer." Save as new, or Discard |
 | Server refused or unreachable | The form stays open with the reason and Try again. Closing it keeps the draft |
 | Permission denied | The same, plus "Copy to another account" |
 | Saved, not yet sent to the server | The card shows "Waiting to sync". The draft is kept until the server has it |

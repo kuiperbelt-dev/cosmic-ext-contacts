@@ -1101,7 +1101,10 @@ fn card_pane(app: &App) -> Element<'_, Message> {
             ActionKind::Map => (fl!("action-map"), "mark-location-symbolic"),
             ActionKind::Web => (fl!("action-web"), "web-browser-symbolic"),
         };
-        actions = actions.push(round_button(icon_name, label, launch.clone()));
+        actions = actions.push(match view.choices.iter().find(|c| c.0 == *kind) {
+            Some((_, all)) => asking_button(app, *kind, icon_name, label, all),
+            None => round_button(icon_name, label, launch.clone()),
+        });
     }
     // The name and the round buttons are centered in the room under the picture that the form's name inputs take.
     let room = crate::layout::HEADER_H - CARD_PHOTO - sp.space_xs as f32;
@@ -1210,6 +1213,44 @@ pub(crate) fn label_of(f: &Field) -> String {
     } else {
         f.label.clone()
     }
+}
+
+/// A round button that lists the values to choose from.
+fn asking_button<'a>(
+    app: &App,
+    kind: ActionKind,
+    icon_name: &str,
+    label: String,
+    all: &[(String, Launch)],
+) -> Element<'a, Message> {
+    let sp = theme::spacing();
+    let id = crate::edit_app::MenuId::Action(kind);
+    let open = app.ed.menu == Some(id);
+    let toggle = button::icon(icon::from_name(icon_name.to_string()).size(20))
+        .padding(10)
+        .class(theme::Button::Standard)
+        .tooltip(label)
+        .on_press(Message::Edit(EditMsg::Menu((!open).then_some(id))));
+    let mut p = widget::popover(toggle)
+        .position(widget::popover::Position::Bottom)
+        .on_close(Message::Edit(EditMsg::Menu(None)));
+    if open {
+        let mut list = column::with_capacity(all.len());
+        for (shown, launch) in all {
+            list = list.push(
+                widget::menu::menu_button(vec![text::body(shown.clone()).into()])
+                    .on_press(Message::Launch(launch.clone())),
+            );
+        }
+        p = p.popup(
+            container(widget::scrollable(list))
+                .padding(sp.space_xxs)
+                .width(Length::Fixed(280.0))
+                .max_height(280.0)
+                .class(theme::Container::Dialog(true)),
+        );
+    }
+    p.into()
 }
 
 /// A round icon button with a tooltip.

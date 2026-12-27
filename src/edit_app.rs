@@ -33,6 +33,8 @@ pub fn key_of(id: &ContactId) -> Key {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuId {
     Add,
+    /// The list of values behind one of the card's round buttons.
+    Action(crate::card::ActionKind),
     Label(contacts_core::ListKind, usize),
     Month(crate::editor::DateOf),
     Day(crate::editor::DateOf),

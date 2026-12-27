@@ -2,7 +2,7 @@
 //! Pure data; `app.rs` turns it into widgets.
 
 use contacts_core::{
-    Contact, ContactId, Directory, Entry, Kind, Label, ListKind, NameParts, NameSource,
+    Contact, ContactId, Directory, Entry, Kind, Label, Labeled, ListKind, NameParts, NameSource,
     Organization, PartialDate, Related, label_choices,
 };
 
@@ -74,6 +74,9 @@ pub struct CardView {
     /// The department of a card that is a company, shown under its name.
     pub department: String,
     pub actions: Vec<(ActionKind, Launch)>,
+    /// The buttons that ask which value to use, with each value and what it opens: there are several, and the card
+    /// prefers none.
+    pub choices: Vec<(ActionKind, Vec<(String, Launch)>)>,
     pub fields: Vec<Field>,
     pub groups: Vec<String>,
     pub notes: String,
@@ -386,6 +389,32 @@ pub fn build(entry: &Entry, ctx: &Ctx) -> CardView {
         buttons.push((ActionKind::Web, l));
     }
 
+    let mut choices = Vec::new();
+    let mut choose = |kind, list: &[Labeled<String>], open: &dyn Fn(&str) -> Option<Launch>| {
+        if list.iter().any(|l| l.preferred) {
+            return;
+        }
+        let all: Vec<(String, Launch)> = list
+            .iter()
+            .filter_map(|l| {
+                let launch = open(&l.value)?;
+                let value = actions::escape_invisible(&l.value);
+                let label = shown_label(&l.label);
+                Some((format!("{label} {value}").trim_start().to_string(), launch))
+            })
+            .collect();
+        if all.len() > 1 {
+            choices.push((kind, all));
+        }
+    };
+    choose(ActionKind::Mail, &c.emails, &actions::mail);
+    choose(ActionKind::Call, &c.phones, &|p| {
+        actions::call(p, ctx.handlers)
+    });
+    choose(ActionKind::Message, &c.phones, &|p| {
+        actions::message(p, ctx.handlers)
+    });
+
     let is_the_name = is_company(&c.name, &c.organization);
     let mut work = Vec::new();
     if let Some(n) = c.nicknames.first().filter(|n| !n.is_empty()) {
@@ -457,6 +486,7 @@ pub fn build(entry: &Entry, ctx: &Ctx) -> CardView {
         work,
         department,
         actions: buttons,
+        choices,
         fields,
         groups: c.categories.clone(),
         notes: cap(&c.notes, NOTES_LIMIT),
@@ -514,6 +544,18 @@ mod tests {
         EMAIL;TYPE=WORK:ann@example.test\r\n\
         ADR;TYPE=HOME:;;1 Main St;Sampletown;;12345;\r\n\
         URL:example.test\r\nBDAY:19800402\r\nNOTE:Likes tea.\r\nCATEGORIES:Book club\r\n";
+
+    #[test]
+    fn a_button_asks_which_number_when_the_card_prefers_none() {
+        let two = "FN:A B\r\nTEL;TYPE=CELL:555 0142\r\nTEL;TYPE=WORK:555 0143\r\n";
+        let one = "FN:C D\r\nTEL;TYPE=CELL:555 0142\r\nTEL;TYPE=WORK,PREF:555 0143\r\n";
+        let d = dir(&[("b", "two", two), ("b", "one", one)]);
+        let asked = view(&d, "b", "two", ALL).choices;
+        let call = asked.iter().find(|c| c.0 == ActionKind::Call).unwrap();
+        let labels: Vec<&str> = call.1.iter().map(|c| c.0.as_str()).collect();
+        assert_eq!(labels, ["Mobile 555 0142", "Work 555 0143"]);
+        assert!(view(&d, "b", "one", ALL).choices.is_empty());
+    }
 
     #[test]
     fn fields_come_in_a_fixed_order_with_their_labels() {

@@ -450,6 +450,7 @@ impl App {
     }
 
     pub(crate) fn after_selection(&mut self) {
+        self.ed.menu = None;
         self.select_seq += 1;
         probe::mark("select", &self.select_seq.to_string());
         self.want_big();
@@ -1186,7 +1187,10 @@ impl App {
                 self.state.pane = Pane::List;
                 self.state.zone = Zone::List;
             }
-            Message::Launch(l) => return self.launch(l),
+            Message::Launch(l) => {
+                self.ed.menu = None;
+                return self.launch(l);
+            }
             Message::Hover(h) => self.hover = h,
             Message::SearchEverywhere => {
                 let y = self.state.search_everywhere();

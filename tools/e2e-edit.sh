@@ -144,6 +144,10 @@ export RIG_NAME_DAV=Family RIG_NAME_RO="Company directory" RIG_NAME_LOCKED=Alumn
 rig_start --local 20 --dav 12 --ro 3 --proxy --photos 3
 . <(grep -E '^RIG_' "$RIG/ports.env" | sed 's/^/export /')
 echo pass > "$RIG/proxy-mode"
+# New contacts and imports go to the local book, where the scenes count them; a server's book would be first choice.
+cfg=$RIG/config/cosmic/io.github.prestonbrown.cosmic_ext_contacts/v1
+use_book() { mkdir -p "$cfg" && printf '"%s"' "$1" > "$cfg/default_book"; }
+use_book $BOOK
 proxy_start() {
     python3 -I "$GUI_REPO/tools/rig-proxy.py" "$RIG_PROXY_PORT" "$RIG_RADICALE_OPEN_PORT" "$RIG/proxy-mode" &
     PROXY_PID=$!
@@ -571,7 +575,7 @@ if want import; then
     shotn 23-import-replace
     tab 2
     keys Return
-    imported 3 1 0 "Replace writes the file's version over the card"
+    imported 0 4 0 "Replace writes the file's version over the cards there already"
     card $BOOK $UIDI > "$WORK/after.vcf"
     check "the card holds the file's version" grep -q '^FN:Replaced Person' "$WORK/after.vcf"
     check "the old card was kept" bash -c "grep -q '^UID:$UIDI' '$RIG'/state/cosmic-ext-contacts/replaced-*.vcf"
@@ -685,9 +689,7 @@ if want import-server; then
     VCF=$WORK/server.vcf
     vcard_with() { printf '%s\r\n' BEGIN:VCARD VERSION:3.0 "UID:$1" "FN:$2" "EMAIL:$3@example.test" END:VCARD; }
     # The import dialog opens on the chosen default book; Family is the server's.
-    cfg=$RIG/config/cosmic/io.github.prestonbrown.cosmic_ext_contacts/v1
-    mkdir -p "$cfg"
-    printf '"rig-dav"' > "$cfg/default_book"
+    use_book rig-dav
     # import_to_family: opens the file and presses Enter, which is Import.
     import_to_family() {
         LOG=$WORK/app-$RANDOM.log
@@ -739,7 +741,7 @@ if want import-server; then
     expect 'import=none' "Try again adds the rest: the dialog is gone"
     check "the server's book has all 400" test "$(count_cards rig-dav)" = "$((n0 + 400))"
     stop_app
-    rm "$cfg/default_book"
+    use_book $BOOK
 fi
 
 # ---- dialogs: what Escape and Enter do, where the focus and the panes are afterward

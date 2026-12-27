@@ -550,7 +550,7 @@ mod tests {
         host.history.record(Step::Imported {
             seq: 1,
             book: "b".into(),
-            uids: vec!["u".into()],
+            added: vec!["u".into()],
         });
         assert_eq!(host.next_undo(now), Some(Next::Import));
         assert_eq!(host.next_redo(), None);

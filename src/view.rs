@@ -964,11 +964,7 @@ fn contact_row<'a>(app: &'a App, id: &ContactId, separator: bool) -> Element<'a,
             | contacts_core::NameSource::Email
     );
     let selected = st.selected() == Some(id);
-    let title = name_title(
-        &name,
-        names::row_bold(c, st.config.name_order, selected),
-        weak,
-    );
+    let title = name_title(&name, names::bold_range(c, st.config.name_order), weak);
     let body = row::with_capacity(2)
         .spacing(sp.space_xs)
         .align_y(Alignment::Center)

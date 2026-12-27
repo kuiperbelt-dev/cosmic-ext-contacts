@@ -598,7 +598,11 @@ mod tests {
                 (FieldKind::Phone, "Mobile", "+1 555 0100"),
                 (FieldKind::Phone, "Work", "555 0111"),
                 (FieldKind::Email, "Work email", "ann@example.test"),
-                (FieldKind::Address, "Home address", "1 Main St\nSampletown, 12345"),
+                (
+                    FieldKind::Address,
+                    "Home address",
+                    "1 Main St\nSampletown, 12345"
+                ),
                 (FieldKind::Url, "", "example.test"),
                 (FieldKind::Date, "Birthday", "April 2, 1980"),
             ]

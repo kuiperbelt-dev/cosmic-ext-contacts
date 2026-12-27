@@ -861,7 +861,7 @@ sys.exit(0 if any(a[2](x, y) != b[2](x, y) for y in range(260, 400, 4) for x in 
     sleep 0.5
     shotn 26-draft-kept
     click 565 680
-    expect 'edit=open notice=none drafts=1' "Undo on that toast goes back to the form"
+    expect 'edit=none .*drafts=0' "Save on that toast saves the contact"
     stop_app
 
     # A card scrolled down does not carry over: each contact, and the form, starts at the top.

@@ -60,7 +60,7 @@ pub fn initials(name: &str) -> String {
     };
     let mut out: String = first.to_uppercase().collect();
     // Arabic letters join into one shape when written side by side, so a second initial would merge with the first.
-    let last = words.filter(|c| c.is_alphabetic()).next_back();
+    let last = words.rfind(|c| c.is_alphabetic());
     if let (false, Some(last)) = (joins(first), last) {
         out.extend(last.to_uppercase());
     }

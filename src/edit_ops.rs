@@ -57,6 +57,7 @@ impl App {
             a.latest = false;
         }
         let y = self.state.hide(id.clone());
+        self.after_selection();
         self.want_photos();
         let toast = self.undo_toasts.toast(
             About::Delete(id.clone()),

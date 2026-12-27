@@ -631,13 +631,28 @@ impl State {
         Lines::new(items)
     }
 
-    /// Hides a contact a delete is waiting on, and clears the selection if it was selected.
+    /// Hides a contact a delete is waiting on. When it was selected, the next one in the list is selected, or the
+    /// one before it at the end.
     pub fn hide(&mut self, id: ContactId) -> Option<f32> {
-        if self.selected.as_ref() == Some(&id) {
-            self.selected = None;
+        let was_selected = self.selected.as_ref() == Some(&id);
+        if was_selected {
+            let at = self.lines.position(&id);
+            let next = at.and_then(|i| {
+                let down = self.lines.step_contact(Some(i), 1);
+                down.or_else(|| self.lines.step_contact(Some(i), -1))
+            });
+            self.selected = next.and_then(|i| self.contact_at(i));
+            // A narrow window goes back to the list, with that one marked.
+            if self.layout == Layout::Narrow {
+                self.pane = Pane::List;
+                self.zone = Zone::List;
+            }
         }
         self.hidden.insert(id);
-        self.rebuild()
+        let scroll = self.rebuild();
+        let shown = self.selected.as_ref().filter(|_| was_selected);
+        let row = shown.and_then(|s| self.lines.position(s));
+        row.and_then(|i| self.reveal(i)).or(scroll)
     }
 
     /// Lists a contact again, after an undone or refused delete.

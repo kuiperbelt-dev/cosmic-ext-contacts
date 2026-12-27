@@ -938,7 +938,6 @@ fn a_hidden_contact_leaves_the_list_and_its_empty_heading_goes_with_it() {
         ["#B", "Bea Example", "Boris Sample", "#C", "Carl Mock"]
     );
     assert!(s.is_hidden(&id("p", "a")));
-    assert!(s.selected_entry().is_none());
     s.unhide(&id("p", "a"));
     assert_eq!(
         names(&s),
@@ -1094,4 +1093,28 @@ fn a_book_of_no_reported_account_is_taken_at_the_workers_word() {
     let bars = s.sign_in_bars();
     assert_eq!(bars.len(), 1);
     assert_eq!(bars[0].name, "Work");
+}
+
+#[test]
+fn after_a_delete_the_next_contact_is_selected_and_the_one_before_at_the_end() {
+    let mut s = loaded();
+    s.select_edge(false);
+    let first = s.selected().cloned().unwrap();
+    s.hide(first);
+    let next = s.selected_entry().unwrap().contact().display_name.clone();
+    assert_eq!(next, "Bea Example");
+    s.select_edge(true);
+    let last = s.selected().cloned().unwrap();
+    s.hide(last);
+    let before = s.selected_entry().unwrap().contact().display_name.clone();
+    assert_eq!(before, "Boris Sample");
+}
+
+#[test]
+fn a_delete_of_another_contact_leaves_the_selection() {
+    let mut s = loaded();
+    s.select_edge(false);
+    let kept = s.selected().cloned();
+    s.hide(id("p", "b"));
+    assert_eq!(s.selected().cloned(), kept);
 }

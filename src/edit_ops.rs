@@ -498,6 +498,7 @@ impl App {
         if self.ed.session.is_some() {
             self.write_draft(None);
         }
+        self.remember_selected();
         let mut deletes: Vec<Delete> = self
             .ed
             .deletes

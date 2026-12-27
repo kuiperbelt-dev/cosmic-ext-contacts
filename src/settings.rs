@@ -45,6 +45,8 @@ pub struct Config {
     pub sidebar_w: u32,
     /// The list's width in pixels; 0 means the default.
     pub list_w: u32,
+    /// The book and UID of the contact selected when the window closed.
+    pub last_contact: Option<(String, String)>,
 }
 
 impl Default for Config {
@@ -56,6 +58,7 @@ impl Default for Config {
             default_book: String::new(),
             sidebar_w: 0,
             list_w: 0,
+            last_contact: None,
         }
     }
 }

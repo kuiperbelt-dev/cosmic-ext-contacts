@@ -504,6 +504,17 @@ impl App {
         layout::pane_widths(self.state.layout, self.state.width, sidebar, list)
     }
 
+    /// Keeps which contact is selected, for the next start.
+    pub(crate) fn remember_selected(&mut self) {
+        let last = self
+            .state
+            .selected()
+            .map(|id| (id.book.clone(), id.uid.clone()));
+        self.save(|c, h| {
+            let _ = c.set_last_contact(h, last);
+        });
+    }
+
     fn store_width(&mut self, which: Divider, w: u32) {
         self.save(|c, h| {
             let _ = match which {
@@ -772,6 +783,9 @@ impl Application for App {
         };
         app.core.set_keyboard_nav(true);
         let show_requested = flags.flags.show.is_some();
+        if !show_requested && let Some((book, uid)) = app.state.config.last_contact.clone() {
+            app.state.restore(ContactId::new(&book, &uid));
+        }
         if let Some(id) = flags.flags.show {
             app.state.show(id);
         }

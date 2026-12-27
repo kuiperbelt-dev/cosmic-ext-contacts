@@ -1170,3 +1170,14 @@ fn a_deleted_contact_that_is_made_again_is_listed() {
     s.apply_events([cards("p", vec![card("a", "Ann", "Placeholder", "")])]);
     assert!(names(&s).contains(&"Ann Placeholder".to_string()));
 }
+
+#[test]
+fn what_was_open_comes_back_and_a_contact_that_is_gone_is_not_mentioned() {
+    let mut s = loaded();
+    s.restore(id("p", "b"));
+    assert_eq!(s.selected(), Some(&id("p", "b")));
+    let mut s = loaded();
+    s.restore(id("p", "nobody"));
+    assert_eq!(s.selected(), None);
+    assert!(!s.card_gone);
+}

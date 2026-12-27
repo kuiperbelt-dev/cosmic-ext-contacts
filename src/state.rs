@@ -107,6 +107,8 @@ pub struct State {
     /// Contacts a delete is waiting on: not listed, not selectable.
     hidden: HashSet<ContactId>,
     pending_show: Option<ContactId>,
+    /// The pending show brings back what was open: a contact that is gone is not worth a word.
+    pending_quiet: bool,
     /// The pending contact is on its way (it was just saved), so a loaded book does not make it missing.
     pending_saved: bool,
     all_count: usize,
@@ -143,6 +145,7 @@ impl State {
             typed: TypeAhead::default(),
             hidden: HashSet::new(),
             pending_show: None,
+            pending_quiet: false,
             pending_saved: false,
             all_count: 0,
             book_counts: HashMap::new(),
@@ -956,6 +959,11 @@ impl State {
 
     /// Asks for a contact to be shown as soon as it is known (`show <book> <contact>` on the command line).
     pub fn show(&mut self, id: ContactId) -> Option<f32> {
+        self.pending_quiet = false;
+        self.find(id)
+    }
+
+    fn find(&mut self, id: ContactId) -> Option<f32> {
         self.pending_saved = false;
         self.pending_show = Some(id);
         if self.try_show() {
@@ -969,9 +977,16 @@ impl State {
         None
     }
 
+    /// Selects the contact that was open when the window last closed, if it is still there.
+    pub fn restore(&mut self, id: ContactId) {
+        self.pending_quiet = true;
+        self.find(id);
+    }
+
     /// Selects a contact that was just saved, now or when its book delivers it. `give_up_show` ends the wait.
     pub fn await_show(&mut self, id: ContactId) {
         self.pending_show = Some(id);
+        self.pending_quiet = false;
         self.pending_saved = true;
         self.selected = None;
         self.card_gone = false;
@@ -988,6 +1003,9 @@ impl State {
     /// The requested contact does not exist: the card pane says so and the request is dropped.
     fn contact_missing(&mut self) {
         self.pending_show = None;
+        if std::mem::take(&mut self.pending_quiet) {
+            return;
+        }
         self.selected = None;
         self.card_gone = true;
         if self.layout == Layout::Narrow {

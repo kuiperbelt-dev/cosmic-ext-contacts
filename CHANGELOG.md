@@ -49,6 +49,7 @@
 - The letters at the edge stay above the message at the bottom when there is room.
 - The label and add-field menus open inside the contact pane.
 - A mailing list can be deleted and written to as a whole, and its addresses can be clicked.
+- The app opens with the contact that was selected when it closed.
 
 ## 0.2.1 (2026-12-26)
 

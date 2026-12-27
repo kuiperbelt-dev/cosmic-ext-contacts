@@ -740,7 +740,7 @@ fn rows(app: &App) -> Element<'_, Message> {
 }
 
 /// Secondary text: the theme's mid-neutral.
-fn muted(t: &cosmic::Theme) -> cosmic::iced::widget::text::Style {
+pub(crate) fn muted(t: &cosmic::Theme) -> cosmic::iced::widget::text::Style {
     cosmic::iced::widget::text::Style {
         color: Some(t.cosmic().palette.neutral_8.into()),
         ..Default::default()

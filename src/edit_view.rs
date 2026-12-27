@@ -42,6 +42,23 @@ fn at<'a>(s: &Session, spot: Spot, i: widget::TextInput<'a, Message>) -> Element
     cosmic_ext_parts::named::alone(i)
 }
 
+/// An input whose label stands in it, in front of the text, and stays there.
+fn labeled<'a>(
+    label: String,
+    wide: Length,
+    value: &'a str,
+    on: impl Fn(String) -> Op + 'a,
+) -> widget::TextInput<'a, Message> {
+    let sp = theme::spacing();
+    let caption = container(text::caption(label).class(theme::Text::Custom(crate::view::muted)))
+        .width(wide)
+        .padding([0, sp.space_xxs, 0, sp.space_xs]);
+    input(String::new(), value, on).leading_icon(caption.into())
+}
+
+/// The width of the labels of an address, so that its lines start at one edge.
+const ADDRESS_LABEL_W: Length = Length::Fixed(96.0);
+
 fn remove_button<'a>(on: Message) -> Element<'a, Message> {
     button::icon(icon::from_name("edit-delete-symbolic").size(16))
         .tooltip(fl!("edit-remove"))
@@ -236,7 +253,12 @@ fn address_row<'a>(
 ) -> Element<'a, Message> {
     let sp = theme::spacing();
     let a = &item.value;
-    let line = |ph: String, v: &'a str, p: Part| input(ph, v, move |x| Op::Addr(i, p, x));
+    let line = |label: String, v: &'a str, p: Part| {
+        labeled(label, ADDRESS_LABEL_W, v, move |x| Op::Addr(i, p, x))
+    };
+    let half = |label: String, v: &'a str, p: Part| {
+        labeled(label, Length::Shrink, v, move |x| Op::Addr(i, p, x))
+    };
     let street = with_custom(
         &item.label,
         ListKind::Addresses,
@@ -260,7 +282,7 @@ fn address_row<'a>(
             row::with_capacity(2)
                 .spacing(sp.space_xs)
                 .push(line(fl!("edit-region"), &a.region, Part::Region))
-                .push(line(fl!("edit-postal"), &a.postal_code, Part::Postal)),
+                .push(half(fl!("edit-postal"), &a.postal_code, Part::Postal)),
         );
     col = col.push(line(fl!("edit-country"), &a.country, Part::Country));
     field(
@@ -688,27 +710,31 @@ fn names_under_picture<'a>(s: &'a Session, id: widget::Id) -> Element<'a, Messag
     let mut col = column::with_capacity(3)
         .spacing(sp.space_xs)
         .width(Length::Fill);
+    let name = |label: String, v: &'a str, t: Text| {
+        labeled(label, Length::Shrink, v, move |x| Op::Text(t, x))
+    };
     if s.company {
         col = col
             .push(
-                input(fl!("edit-company-name"), &f.organization.name, |v| {
-                    Op::Text(Text::Company, v)
-                })
+                name(
+                    fl!("edit-company-name"),
+                    &f.organization.name,
+                    Text::Company,
+                )
                 .id(id),
             )
-            .push(input(
+            .push(name(
                 fl!("edit-department"),
                 f.organization.units.first().map_or("", String::as_str),
-                |v| Op::Text(Text::Department, v),
+                Text::Department,
             ));
     } else {
-        let text_in = |ph: String, v: &'a str, t: Text| input(ph, v, move |x| Op::Text(t, x));
         col = col
             .push(
                 row::with_capacity(2)
                     .spacing(sp.space_xs)
-                    .push(text_in(fl!("edit-first"), &f.name.given, Text::Given).id(id))
-                    .push(text_in(
+                    .push(name(fl!("edit-first"), &f.name.given, Text::Given).id(id))
+                    .push(name(
                         fl!("edit-middle"),
                         &f.name.additional,
                         Text::Additional,
@@ -717,10 +743,10 @@ fn names_under_picture<'a>(s: &'a Session, id: widget::Id) -> Element<'a, Messag
             .push(
                 row::with_capacity(2)
                     .spacing(sp.space_xs)
-                    .push(text_in(fl!("edit-last"), &f.name.family, Text::Family))
+                    .push(name(fl!("edit-last"), &f.name.family, Text::Family))
                     .push(
-                        text_in(fl!("edit-suffix"), &f.name.suffix, Text::Suffix)
-                            .width(Length::Fixed(96.0)),
+                        name(fl!("edit-suffix"), &f.name.suffix, Text::Suffix)
+                            .width(Length::Fixed(128.0)),
                     ),
             );
     }
@@ -729,14 +755,9 @@ fn names_under_picture<'a>(s: &'a Session, id: widget::Id) -> Element<'a, Messag
         .align_y(Alignment::Center);
     if !s.company {
         last = last.push(
-            // The title gives way when Person and Company need the room.
-            container(
-                input(fl!("edit-prefix"), &f.name.prefix, |v| {
-                    Op::Text(Text::Prefix, v)
-                })
-                .width(Length::Fill),
-            )
-            .max_width(96.0),
+            // The prefix gives way when Person and Company need the room.
+            container(name(fl!("edit-prefix"), &f.name.prefix, Text::Prefix).width(Length::Fill))
+                .max_width(128.0),
         );
     }
     container(col.push(last.push(kind)))
@@ -764,7 +785,7 @@ fn company_tile<'a>(s: &Session, slot: Slot, f: &'a Form) -> Element<'a, Message
                 .width(Length::FillPortion(1)),
             ))
             .push(
-                input(fl!("edit-department"), unit, |v| {
+                labeled(fl!("edit-department"), Length::Shrink, unit, |v| {
                     Op::Text(Text::Department, v)
                 })
                 .width(Length::FillPortion(1)),

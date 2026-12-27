@@ -34,6 +34,7 @@
 - A field you add gets the cursor and is scrolled into view, and a second phone or email gets its own label.
 - Leaving an edit for another contact says **Changes not saved**, with **Save**.
 - **New** inside a group puts the contact in that group.
+- Name and address inputs keep their labels while they hold text. **Title** before a name is now **Prefix**.
 
 ## 0.2.1 (2026-12-26)
 

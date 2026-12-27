@@ -30,6 +30,8 @@
   what it replaced. Contacts changed since the import are kept as they are, and the message says how many. An **Undo** cut off by closing the window is finished at the next start.
 - **Replace with the file's version** only writes over the same contact as before, never over someone with the same
   name, and keeps the picture, groups and notes the file does not have.
+- **Add** and **Save** stay on with a date that has no month or day, and say what is missing under it.
+- A field you add gets the cursor and is scrolled into view, and a second phone or email gets its own label.
 
 ## 0.2.1 (2026-12-26)
 

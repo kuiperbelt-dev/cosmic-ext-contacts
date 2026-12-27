@@ -59,6 +59,13 @@ pub enum Opt {
     Categories,
 }
 
+/// A field of the form that takes the keyboard: one just added, or the one that keeps the form from being saved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spot {
+    Opt(Opt),
+    Entry(ListKind, usize),
+}
+
 /// What "Add field" offers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Add {
@@ -175,6 +182,10 @@ pub struct Session {
     pub photo_preview: Option<cosmic::widget::image::Handle>,
     /// The copy last sent to another book.
     copy: Option<Copied>,
+    /// The field to give the keyboard, and the name its input then has.
+    pub spot: Option<(Spot, cosmic::widget::Id)>,
+    /// Save was pressed with a date that lacks a part: the form says so under it.
+    pub asked: bool,
 }
 
 /// A card sent to another book as a copy of the form.
@@ -255,6 +266,8 @@ impl Session {
             encoding: None,
             photo_preview: None,
             copy: None,
+            spot: None,
+            asked: false,
             edit,
             original_text,
         };
@@ -416,10 +429,10 @@ impl Session {
         self.edit.card().bytes() != self.edit.original().bytes()
     }
 
-    /// Whether Add or Save does anything: not while saving or with a half-filled date, and not for a new contact
-    /// with nothing in it.
+    /// Whether Add or Save is offered: not while saving, and not for a new contact with nothing in it. With a
+    /// `problem` it points at the field instead of saving.
     pub fn can_save(&self) -> bool {
-        !self.saving && !self.problem() && (!self.is_new || self.changed())
+        !self.saving && (!self.is_new || self.changed() || self.half_date())
     }
 
     /// The kind the card will have.
@@ -478,6 +491,39 @@ impl Session {
         (self.is_shown(Opt::Birthday) && bad(&self.birthday_year))
             || self.date_years.iter().any(|y| bad(y))
             || self.half_date()
+    }
+
+    /// Whether `d` was started and has no month and day yet.
+    pub fn is_half(&self, d: DateOf) -> bool {
+        let f = &self.edit.form;
+        let (date, year) = match d {
+            DateOf::Birthday => (f.birthday.as_ref(), &self.birthday_year),
+            DateOf::Entry(i) => match (f.dates.get(i), self.date_years.get(i)) {
+                (Some(d), Some(y)) => (Some(&d.value), y),
+                _ => return false,
+            },
+        };
+        date.is_some_and(|d| !d.is_complete() && (d.month != 0 || d.day != 0 || !year.is_empty()))
+    }
+
+    /// The first field, top to bottom, that keeps the form from being saved.
+    pub fn problem_spot(&self) -> Option<Spot> {
+        let bad = |t: &str| !t.is_empty() && parse_year(t).is_none();
+        if self.is_shown(Opt::Birthday)
+            && (bad(&self.birthday_year) || self.is_half(DateOf::Birthday))
+        {
+            return Some(Spot::Opt(Opt::Birthday));
+        }
+        (0..self.date_years.len())
+            .find(|i| bad(&self.date_years[*i]) || self.is_half(DateOf::Entry(*i)))
+            .map(|i| Spot::Entry(ListKind::Dates, i))
+    }
+
+    /// Gives `spot` a name of its own, so that the keyboard can be put there.
+    pub fn point_at(&mut self, spot: Spot) -> cosmic::widget::Id {
+        let id = cosmic::widget::Id::unique();
+        self.spot = Some((spot, id.clone()));
+        id
     }
 
     pub fn apply(&mut self, op: Op, now: Instant) {
@@ -622,6 +668,7 @@ impl Session {
     }
 
     fn remove(&mut self, k: ListKind, i: usize) {
+        self.spot = None;
         let f = &mut self.edit.form;
         match k {
             ListKind::Phones => drop_at(&mut f.phones, i),
@@ -639,25 +686,56 @@ impl Session {
     }
 
     fn add(&mut self, a: Add) {
-        let first = |k: ListKind| Label::known(label_choices(k)[0]);
         let f = &mut self.edit.form;
+        // The first label of the kind that no entry has yet: a second phone is not another mobile.
+        fn free<T>(k: ListKind, list: &[Item<T>]) -> Label {
+            let names = label_choices(k);
+            let taken = |n: &&str| list.iter().any(|i| !i.label.custom && i.label.name == *n);
+            Label::known(names.iter().find(|n| !taken(n)).unwrap_or(&names[0]))
+        }
         match a {
-            Add::Phone => f
-                .phones
-                .push(Item::new(String::new(), first(ListKind::Phones))),
-            Add::Email => f
-                .emails
-                .push(Item::new(String::new(), first(ListKind::Emails))),
-            Add::Url => f.urls.push(Item::new(String::new(), first(ListKind::Urls))),
-            Add::Address => f
-                .addresses
-                .push(Item::new(Address::default(), first(ListKind::Addresses))),
-            Add::Related => f
-                .related
-                .push(Item::new(Related::default(), first(ListKind::Related))),
+            Add::Phone => {
+                let l = free(ListKind::Phones, &f.phones);
+                f.phones.push(Item::new(String::new(), l));
+                self.point_at(Spot::Entry(
+                    ListKind::Phones,
+                    self.edit.form.phones.len() - 1,
+                ));
+            }
+            Add::Email => {
+                let l = free(ListKind::Emails, &f.emails);
+                f.emails.push(Item::new(String::new(), l));
+                self.point_at(Spot::Entry(
+                    ListKind::Emails,
+                    self.edit.form.emails.len() - 1,
+                ));
+            }
+            Add::Url => {
+                let l = free(ListKind::Urls, &f.urls);
+                f.urls.push(Item::new(String::new(), l));
+                self.point_at(Spot::Entry(ListKind::Urls, self.edit.form.urls.len() - 1));
+            }
+            Add::Address => {
+                let l = free(ListKind::Addresses, &f.addresses);
+                f.addresses.push(Item::new(Address::default(), l));
+                self.point_at(Spot::Entry(
+                    ListKind::Addresses,
+                    self.edit.form.addresses.len() - 1,
+                ));
+            }
+            Add::Related => {
+                let l = free(ListKind::Related, &f.related);
+                f.related.push(Item::new(Related::default(), l));
+                self.point_at(Spot::Entry(
+                    ListKind::Related,
+                    self.edit.form.related.len() - 1,
+                ));
+            }
             Add::Date => {
-                f.dates.push(Item::new(UNSET, first(ListKind::Dates)));
+                let l = free(ListKind::Dates, &f.dates);
+                f.dates.push(Item::new(UNSET, l));
                 self.date_years.push(String::new());
+                self.point_at(Spot::Entry(ListKind::Dates, self.date_years.len() - 1));
             }
             Add::Opt(o) => {
                 self.shown.insert(o);
@@ -665,6 +743,7 @@ impl Session {
                     f.birthday = Some(UNSET);
                     self.birthday_year.clear();
                 }
+                self.point_at(Spot::Opt(o));
             }
         }
     }
@@ -797,6 +876,35 @@ mod tests {
         let s = session();
         assert!(!s.changed());
         assert_eq!(s.edit.card().bytes(), CARD.as_bytes());
+    }
+
+    #[test]
+    fn a_date_with_only_a_year_leaves_save_on_and_points_at_the_date() {
+        let mut s = session();
+        s.apply(Op::Add(Add::Opt(Opt::Birthday)), now());
+        s.apply(Op::Year(DateOf::Birthday, "1990".into()), now());
+        assert!(s.can_save(), "the button answers");
+        assert!(s.is_half(DateOf::Birthday));
+        assert_eq!(s.problem_spot(), Some(Spot::Opt(Opt::Birthday)));
+        s.apply(Op::Month(DateOf::Birthday, 0), now());
+        s.apply(Op::Day(DateOf::Birthday, 0), now());
+        assert_eq!(s.problem_spot(), None);
+    }
+
+    #[test]
+    fn an_added_entry_gets_the_keyboard_and_a_label_not_used_yet() {
+        let mut s = session();
+        s.apply(Op::Add(Add::Phone), now());
+        assert_eq!(s.edit.form.phones[1].label.name, "home");
+        assert_eq!(
+            s.spot.as_ref().map(|x| x.0),
+            Some(Spot::Entry(ListKind::Phones, 1))
+        );
+        s.apply(Op::Add(Add::Address), now());
+        assert_eq!(
+            s.spot.as_ref().map(|x| x.0),
+            Some(Spot::Entry(ListKind::Addresses, 0))
+        );
     }
 
     #[test]

@@ -175,6 +175,7 @@ edit-postal = Postal code
 edit-country = Country
 edit-year = Year
 edit-year-bad = Four digits
+edit-date-half = Choose a month and a day
 edit-related-name = Name
 edit-photo = Picture
 edit-photo-choose = Choose picture

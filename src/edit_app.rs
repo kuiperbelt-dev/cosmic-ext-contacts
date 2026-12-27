@@ -62,6 +62,8 @@ pub enum EditMsg {
     CopyElsewhere,
     Clash(Field, bool),
     FocusFirst,
+    /// Puts the keyboard on a field once it is drawn, and scrolls to it.
+    FocusField(widget::Id),
     FocusClash(widget::Id),
     /// The Enter key reached no widget: open the shown card for editing.
     EnterOnCard,
@@ -173,6 +175,14 @@ pub(crate) fn creatable_text(card: &Card, uid: Option<&str>) -> String {
 /// The matcher EDS asks "is every change of mine in the stored card?" with.
 pub fn matcher_for(edit: Edit) -> eds::Matcher {
     Arc::new(move |_intended, stored| edit.missing(&Card::parse(stored), &read_link).is_empty())
+}
+
+/// The field named `id` takes the keyboard and is scrolled into view, after a frame has drawn it.
+fn focus_in_view(id: widget::Id) -> Task<Message> {
+    Task::future(async move {
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        cosmic::Action::App(Message::Edit(EditMsg::FocusField(id)))
+    })
 }
 
 pub fn await_save(
@@ -457,6 +467,11 @@ impl App {
         };
         if !s.can_save() {
             return Task::none();
+        }
+        if let Some(spot) = s.problem_spot() {
+            s.asked = true;
+            let id = s.point_at(spot);
+            return focus_in_view(id);
         }
         if !s.changed() {
             return self.close_session(true);
@@ -862,8 +877,13 @@ impl App {
         match m {
             EditMsg::Op(op) => {
                 self.ed.menu = None;
+                let added = matches!(op, Op::Add(_));
                 let t = self.change(op);
-                Task::batch([t, self.draft_faults()])
+                let spot = self.ed.session.as_ref().and_then(|s| s.spot.as_ref());
+                let focus = spot
+                    .filter(|_| added)
+                    .map_or_else(Task::none, |(_, id)| focus_in_view(id.clone()));
+                Task::batch([t, focus, self.draft_faults()])
             }
             EditMsg::Begin | EditMsg::EnterOnCard => self.begin_edit(),
             EditMsg::New => self.new_contact(),
@@ -898,6 +918,8 @@ impl App {
             }
             EditMsg::FocusClash(id) => widget::button::focus(id),
             EditMsg::FocusFirst => widget::text_input::focus(self.ed.first_field.clone()),
+            EditMsg::FocusField(id) => widget::text_input::focus(id)
+                .chain(Task::done(cosmic::Action::App(Message::ScrollToFocus))),
             EditMsg::Saved(seq, o) => self.on_saved(seq, o),
             EditMsg::Verified(k, o) => self.verified(k, o),
             EditMsg::VerifyTick => self.verify_ready(&[], true),

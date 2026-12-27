@@ -9,7 +9,7 @@ use crate::app::{App, Message};
 use crate::card::{label_title, month_name};
 use crate::decide::Notice;
 use crate::edit_app::MenuId;
-use crate::editor::{Add, DateOf, Op, Opt, Part, Session, Text};
+use crate::editor::{Add, DateOf, Op, Opt, Part, Session, Spot, Text};
 use crate::fl;
 use crate::form_row::{caption, field};
 use crate::layout::{LABEL_H, Slot, TILE_GAP};
@@ -32,6 +32,16 @@ fn input<'a>(
         .width(Length::Fill)
 }
 
+/// An input with the name that `s` gave the field at `spot`. It has a parent of its own with or without one, so
+/// that it keeps its state when it gets the name.
+fn at<'a>(s: &Session, spot: Spot, i: widget::TextInput<'a, Message>) -> Element<'a, Message> {
+    let i = match &s.spot {
+        Some((x, id)) if *x == spot => i.id(id.clone()),
+        _ => i,
+    };
+    cosmic_ext_parts::named::alone(i)
+}
+
 fn remove_button<'a>(on: Message) -> Element<'a, Message> {
     button::icon(icon::from_name("edit-delete-symbolic").size(16))
         .tooltip(fl!("edit-remove"))
@@ -40,23 +50,20 @@ fn remove_button<'a>(on: Message) -> Element<'a, Message> {
 }
 
 fn single<'a>(
+    s: &Session,
+    spot: Opt,
     slot: Slot,
     label: String,
     value: &'a str,
     t: Text,
-    remove: Option<Opt>,
-    id: Option<widget::Id>,
 ) -> Element<'a, Message> {
-    let mut i = input(label.clone(), value, move |s| Op::Text(t, s));
-    if let Some(id) = id {
-        i = i.id(id);
-    }
+    let i = input(label.clone(), value, move |v| Op::Text(t, v));
     field(
         slot,
         caption(label),
-        i.into(),
+        at(s, Spot::Opt(spot), i),
         None,
-        remove.map(|o| remove_button(op(Op::RemoveOpt(o)))),
+        Some(remove_button(op(Op::RemoveOpt(spot)))),
     )
 }
 
@@ -209,7 +216,11 @@ fn entry_row<'a>(
             &item.label,
             kind,
             i,
-            input(placeholder, &item.value, move |v| Op::Value(kind, i, v)).into(),
+            at(
+                s,
+                Spot::Entry(kind, i),
+                input(placeholder, &item.value, move |v| Op::Value(kind, i, v)),
+            ),
         ),
         Some(preferred_button(kind, i, item.preferred)),
         Some(remove_button(op(Op::Remove(kind, i)))),
@@ -230,7 +241,11 @@ fn address_row<'a>(
         &item.label,
         ListKind::Addresses,
         i,
-        line(fl!("edit-street"), &a.street, Part::Street).into(),
+        at(
+            s,
+            Spot::Entry(ListKind::Addresses, i),
+            line(fl!("edit-street"), &a.street, Part::Street),
+        ),
     );
     let mut col = column::with_capacity(6)
         .spacing(crate::layout::LINE_GAP)
@@ -260,6 +275,7 @@ fn address_row<'a>(
 /// Month menu, day menu and a year box for one date.
 fn date_controls<'a>(
     app: &App,
+    s: &Session,
     d: &PartialDate,
     year: &'a str,
     of: DateOf,
@@ -306,7 +322,14 @@ fn date_controls<'a>(
             false,
             move |x| op(Op::Day(of, x)),
         ))
-        .push(y)
+        .push(at(
+            s,
+            match of {
+                DateOf::Birthday => Spot::Opt(Opt::Birthday),
+                DateOf::Entry(i) => Spot::Entry(ListKind::Dates, i),
+            },
+            y,
+        ))
         .into()
 }
 
@@ -324,10 +347,13 @@ fn related_row<'a>(
             &item.label,
             ListKind::Related,
             i,
-            input(fl!("edit-related-name"), &item.value.name, move |v| {
-                Op::Value(ListKind::Related, i, v)
-            })
-            .into(),
+            at(
+                s,
+                Spot::Entry(ListKind::Related, i),
+                input(fl!("edit-related-name"), &item.value.name, move |v| {
+                    Op::Value(ListKind::Related, i, v)
+                }),
+            ),
         ),
         None,
         Some(remove_button(op(Op::Remove(ListKind::Related, i)))),
@@ -349,7 +375,7 @@ fn date_row<'a>(
             &item.label,
             ListKind::Dates,
             i,
-            date_controls(app, &item.value, year, DateOf::Entry(i)),
+            date_controls(app, s, &item.value, year, DateOf::Entry(i)),
         ),
         None,
         Some(remove_button(op(Op::Remove(ListKind::Dates, i)))),
@@ -720,7 +746,7 @@ fn names_under_picture<'a>(s: &'a Session, id: widget::Id) -> Element<'a, Messag
 }
 
 /// The company and department tile.
-fn company_tile<'a>(slot: Slot, f: &'a Form) -> Element<'a, Message> {
+fn company_tile<'a>(s: &Session, slot: Slot, f: &'a Form) -> Element<'a, Message> {
     let sp = theme::spacing();
     let unit = f.organization.units.first().map_or("", String::as_str);
     field(
@@ -729,12 +755,14 @@ fn company_tile<'a>(slot: Slot, f: &'a Form) -> Element<'a, Message> {
         row::with_capacity(2)
             .width(Length::Fill)
             .spacing(sp.space_xs)
-            .push(
+            .push(at(
+                s,
+                Spot::Opt(Opt::Company),
                 input(fl!("add-company"), &f.organization.name, |v| {
                     Op::Text(Text::Company, v)
                 })
                 .width(Length::FillPortion(1)),
-            )
+            ))
             .push(
                 input(fl!("edit-department"), unit, |v| {
                     Op::Text(Text::Department, v)
@@ -749,7 +777,6 @@ fn company_tile<'a>(slot: Slot, f: &'a Form) -> Element<'a, Message> {
 
 /// The form of the open edit, in place of the card.
 pub fn form<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
-    let sp = theme::spacing();
     let f = &s.edit.form;
     let name = crate::names::display_name(
         s.edit.original().contact(),
@@ -800,30 +827,16 @@ pub fn form<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
         let slot = t.slot(s);
         col = col.push(match t {
             Tile::Nickname => single(
+                s,
+                Opt::Nickname,
                 slot,
                 fl!("add-nickname"),
                 f.nicknames.first().map_or("", String::as_str),
                 Text::Nickname,
-                Some(Opt::Nickname),
-                None,
             ),
-            Tile::Company => company_tile(slot, f),
-            Tile::Title => single(
-                slot,
-                fl!("add-title"),
-                &f.title,
-                Text::Title,
-                Some(Opt::Title),
-                None,
-            ),
-            Tile::Role => single(
-                slot,
-                fl!("add-role"),
-                &f.role,
-                Text::Role,
-                Some(Opt::Role),
-                None,
-            ),
+            Tile::Company => company_tile(s, slot, f),
+            Tile::Title => single(s, Opt::Title, slot, fl!("add-title"), &f.title, Text::Title),
+            Tile::Role => single(s, Opt::Role, slot, fl!("add-role"), &f.role, Text::Role),
             Tile::Phone(i) => entry_row(
                 slot,
                 app,
@@ -860,6 +873,7 @@ pub fn form<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
                 caption(fl!("label-birthday")),
                 date_controls(
                     app,
+                    s,
                     f.birthday.as_ref().expect("planned only with a birthday"),
                     &s.birthday_year,
                     DateOf::Birthday,
@@ -870,29 +884,54 @@ pub fn form<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
             Tile::Date(i) => date_row(slot, app, s, i, &f.dates[i]),
             Tile::Related(i) => related_row(slot, app, s, i, &f.related[i]),
             Tile::Categories => single(
+                s,
+                Opt::Categories,
                 slot,
                 fl!("add-categories"),
                 &s.categories,
                 Text::Categories,
-                Some(Opt::Categories),
-                None,
             ),
             Tile::Notes => field(
                 slot,
                 caption(fl!("add-notes")),
-                cosmic::iced::widget::text_editor(&s.notes)
-                    .on_action(|a| op(Op::Notes(a)))
-                    .height(Length::Fixed(crate::layout::NOTES_H))
-                    .padding(sp.space_xs)
-                    .into(),
+                notes_box(s),
                 None,
                 Some(remove_button(op(Op::RemoveOpt(Opt::Notes)))),
             ),
         });
+        let date = match t {
+            Tile::Birthday => Some(DateOf::Birthday),
+            Tile::Date(i) => Some(DateOf::Entry(i)),
+            _ => None,
+        };
+        if s.asked && date.is_some_and(|d| s.is_half(d)) {
+            col = col.push(text::body(fl!("edit-date-half")).class(theme::Text::Custom(wrong)));
+        }
     }
     col = col.push(add_menu(app, s));
 
     framed_form(app, s, above, col.into())
+}
+
+/// The notes box, named when the keyboard is to go there.
+fn notes_box(s: &Session) -> Element<'_, Message> {
+    let sp = theme::spacing();
+    let mut e = cosmic::iced::widget::text_editor(&s.notes)
+        .on_action(|a| op(Op::Notes(a)))
+        .height(Length::Fixed(crate::layout::NOTES_H))
+        .padding(sp.space_xs);
+    if let Some((Spot::Opt(Opt::Notes), id)) = &s.spot {
+        e = e.id(id.clone());
+    }
+    cosmic_ext_parts::named::alone(e)
+}
+
+/// The color of text that says what is wrong.
+fn wrong(t: &cosmic::Theme) -> cosmic::iced::widget::text::Style {
+    cosmic::iced::widget::text::Style {
+        color: Some(t.cosmic().destructive_text_color().into()),
+        ..Default::default()
+    }
 }
 
 /// The header with Cancel and Done above the scrolling form: `body` under the banners of `above`.

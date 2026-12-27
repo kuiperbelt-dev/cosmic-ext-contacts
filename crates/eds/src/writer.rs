@@ -20,6 +20,7 @@ use crate::steps::{
     Action, DeleteJob, DeleteOutcome, Input, Matcher, RefreshWatch, Refreshed, SaveJob,
     SaveOutcome, is_clean, is_rejected, is_transient,
 };
+use crate::vcard::card_uid;
 use crate::worker::{Link, Shared, list_sources};
 
 const BOOK_IFACE: &str = "org.gnome.evolution.dataserver.AddressBook";
@@ -42,6 +43,11 @@ impl Interrupted for SaveOutcome {
 impl Interrupted for DeleteOutcome {
     fn interrupted() -> Self {
         DeleteOutcome::Interrupted
+    }
+}
+impl Interrupted for TakenBack {
+    fn interrupted() -> Self {
+        TakenBack::Interrupted
     }
 }
 impl Interrupted for Result<Option<String>, String> {
@@ -95,6 +101,37 @@ pub(crate) struct SaveReq {
     pub(crate) reply: Reply<SaveOutcome>,
 }
 
+/// What one import wrote, to be taken back.
+#[derive(Clone)]
+pub struct TakeBack {
+    pub book: String,
+    /// The cards the import added, as EDS saved them.
+    pub added: Vec<String>,
+    /// Whether the card as saved (first argument) and as it is now (second) say the same.
+    pub same: Matcher,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Tally {
+    pub removed: usize,
+    /// Added cards that are not there.
+    pub gone: usize,
+    /// Cards changed since the import, which are left as they are.
+    pub kept: usize,
+    pub failed: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TakenBack {
+    Done(Tally),
+    /// The book's server cannot be reached; nothing was touched.
+    Offline,
+    Failed {
+        reason: String,
+    },
+    Interrupted,
+}
+
 pub(crate) enum WriteReq {
     Read {
         book: String,
@@ -108,11 +145,9 @@ pub(crate) enum WriteReq {
         seen: String,
         reply: Reply<DeleteOutcome>,
     },
-    /// Removes several cards, however they look now.
-    DeleteAll {
-        book: String,
-        uids: Vec<String>,
-        reply: Reply<DeleteOutcome>,
+    TakeBack {
+        what: TakeBack,
+        reply: Reply<TakenBack>,
     },
     Refresh {
         book: String,
@@ -125,8 +160,8 @@ impl WriteReq {
         match self {
             WriteReq::Read { book, .. }
             | WriteReq::Delete { book, .. }
-            | WriteReq::DeleteAll { book, .. }
             | WriteReq::Refresh { book, .. } => book,
+            WriteReq::TakeBack { what, .. } => &what.book,
             WriteReq::Save(s) => &s.book,
         }
     }
@@ -139,9 +174,8 @@ impl WriteReq {
             // Nothing was sent, and a verify has not learned anything: the book is only closed for now.
             WriteReq::Save(s) if s.verify => s.reply.send(SaveOutcome::Unknown { reason }),
             WriteReq::Save(s) => s.reply.send(SaveOutcome::NotSaved { reason }),
-            WriteReq::Delete { reply, .. } | WriteReq::DeleteAll { reply, .. } => {
-                reply.send(DeleteOutcome::Failed { reason })
-            }
+            WriteReq::Delete { reply, .. } => reply.send(DeleteOutcome::Failed { reason }),
+            WriteReq::TakeBack { reply, .. } => reply.send(TakenBack::Failed { reason }),
             WriteReq::Refresh { reply, .. } => reply.send(Refreshed {
                 clean: false,
                 online: false,
@@ -276,12 +310,11 @@ impl Env {
                 ));
                 reply.send(out);
             }
-            WriteReq::DeleteAll { book, uids, reply } => {
-                let out = self.delete_all(&book, &uids).await;
+            WriteReq::TakeBack { what, reply } => {
+                let out = self.take_back(&what).await;
                 self.log.line(&format!(
-                    "delete of {} finished ok={} ms={}",
-                    uids.len(),
-                    matches!(out, DeleteOutcome::Deleted | DeleteOutcome::AlreadyGone),
+                    "take back of {} finished {out:?} ms={}",
+                    what.added.len(),
                     started.elapsed().as_millis()
                 ));
                 reply.send(out);
@@ -289,44 +322,51 @@ impl Env {
         }
     }
 
-    /// Removes the cards of `uids` that are there, in one call, and reads each back. A book that cannot reach its
-    /// server is left alone.
-    async fn delete_all(&self, book: &str, uids: &[String]) -> DeleteOutcome {
-        let failed = |reason: String| DeleteOutcome::Failed { reason };
+    /// Takes back what one import wrote. Only a card that still says what the import left is touched, and each is
+    /// read back. A book that cannot reach its server is left alone.
+    async fn take_back(&self, t: &TakeBack) -> TakenBack {
+        let book = t.book.as_str();
+        let failed = |reason: String| TakenBack::Failed { reason };
         let remote = self.link(book).is_some_and(|(_, l)| l.remote);
         if remote {
             let r = self.refresh(book).await;
             if !r.online {
-                return DeleteOutcome::Offline;
+                return TakenBack::Offline;
             }
             if !r.clean {
                 return failed("not-synced".into());
             }
         }
-        let mut there = Vec::new();
-        for uid in uids {
-            match self.read_card(book, uid).await {
-                Ok(Some(_)) => there.push(uid.as_str()),
-                Ok(None) => {}
+        let mut tally = Tally::default();
+        let mut remove = Vec::new();
+        for saved in &t.added {
+            let Some(uid) = card_uid(saved) else {
+                return failed("no-uid".into());
+            };
+            match self.read_card(book, &uid).await {
+                Ok(None) => tally.gone += 1,
+                Ok(Some(now)) if (t.same)(saved, &now) => remove.push(uid),
+                Ok(Some(_)) => tally.kept += 1,
                 Err(reason) => return failed(reason),
             }
         }
-        if there.is_empty() {
-            return DeleteOutcome::AlreadyGone;
-        }
-        let sent = self.write(book, CardWrite::RemoveAll(&there)).await;
-        for uid in &there {
-            match self.read_card(book, uid).await {
-                Ok(None) => {}
-                Ok(Some(_)) => return failed(sent.err().unwrap_or_else(|| "still-there".into())),
-                Err(reason) => return failed(reason),
+        if !remove.is_empty() {
+            let uids: Vec<&str> = remove.iter().map(String::as_str).collect();
+            // The reply is not used: what is left says what happened.
+            let _ = self.write(book, CardWrite::RemoveAll(&uids)).await;
+            for uid in &remove {
+                match self.read_card(book, uid).await {
+                    Ok(None) => tally.removed += 1,
+                    Ok(Some(_)) => tally.failed += 1,
+                    Err(reason) => return failed(reason),
+                }
             }
         }
-        // A book that went offline in between only queued the removal.
+        // A book that went offline in between only queued the changes.
         if remote && !self.online(book).await {
             return failed("went-offline".into());
         }
-        DeleteOutcome::Deleted
+        TakenBack::Done(tally)
     }
 
     /// Makes the calls a job asks for until it finishes.

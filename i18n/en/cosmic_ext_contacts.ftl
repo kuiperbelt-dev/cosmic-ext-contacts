@@ -303,7 +303,12 @@ import-removed = { $count ->
     [one] Removed 1 contact
    *[other] Removed { $count } contacts
 }
-import-remove-failed = Could not remove the imported contacts
+import-kept = { $count ->
+    [one] 1 changed since was kept
+   *[other] { $count } changed since were kept
+}
+import-not-undone = Could not undo { $count }
+import-remove-failed = Could not undo the import
 import-updated = Replaced { $count }
 import-skipped = { $count } already there
 import-failed = Could not be saved: { $count } ({ $names })

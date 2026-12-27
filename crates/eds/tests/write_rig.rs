@@ -13,7 +13,8 @@ use std::time::{Duration, Instant};
 
 use async_io::Timer;
 use eds::{
-    Book, Config, DeleteOutcome, Event, Handle, PhotoRoots, Save, SaveOutcome, Status, Unavailable,
+    Book, Config, DeleteOutcome, Event, Handle, PhotoRoots, Save, SaveOutcome, Status, TakeBack,
+    TakenBack, Tally, Unavailable,
 };
 use futures_lite::future;
 
@@ -202,30 +203,57 @@ fn a_card_that_changed_on_the_server_is_not_deleted() {
     assert_eq!(f.proxy.count("DELETE"), 0);
 }
 
+/// An import of `added`, as EDS saved them, taken back where a card is the same when its text is.
+fn taking_back(added: Vec<String>) -> TakeBack {
+    TakeBack {
+        book: DAV.into(),
+        added,
+        same: Arc::new(|saved, now| eds::same_card(saved, now)),
+    }
+}
+
 #[test]
-fn several_cards_are_removed_in_one_go_and_the_others_stay() {
+fn an_import_is_taken_back_except_for_the_contacts_changed_since() {
     let f = Fixture::new();
-    let gone = vec![UID.to_string(), "rig-dav-00002".into(), "no-such".into()];
+    let saved: Vec<String> = [UID, "rig-dav-00002", "rig-dav-00003"]
+        .iter()
+        .map(|uid| f.card(DAV, uid))
+        .collect();
+    f.put_on_server("rig-dav-00002", &card("rig-dav-00002", "Bryn Theirs"));
+    let tally = |removed, gone, kept| {
+        TakenBack::Done(Tally {
+            removed,
+            gone,
+            kept,
+            failed: 0,
+        })
+    };
     assert_eq!(
-        recv(&f.s.handle.delete_all(DAV, gone.clone()), 120),
-        DeleteOutcome::Deleted
+        recv(&f.s.handle.take_back(taking_back(saved.clone())), 120),
+        tally(2, 0, 1)
     );
     assert_eq!(f.rig.server_card("book", UID), None);
-    assert_eq!(f.rig.server_card("book", "rig-dav-00002"), None);
-    assert!(f.rig.server_card("book", "rig-dav-00003").is_some());
+    assert_eq!(f.rig.server_card("book", "rig-dav-00003"), None);
+    assert!(
+        f.rig
+            .server_card("book", "rig-dav-00002")
+            .unwrap()
+            .contains("FN:Bryn Theirs")
+    );
     assert_eq!(
-        recv(&f.s.handle.delete_all(DAV, gone), 120),
-        DeleteOutcome::AlreadyGone
+        recv(&f.s.handle.take_back(taking_back(saved)), 120),
+        tally(0, 2, 1)
     );
 }
 
 #[test]
-fn several_cards_are_not_removed_while_offline() {
+fn an_import_is_not_taken_back_while_offline() {
     let mut f = Fixture::new();
+    let saved = f.card(DAV, UID);
     f.go_offline();
     assert_eq!(
-        recv(&f.s.handle.delete_all(DAV, vec![UID.into()]), 120),
-        DeleteOutcome::Offline
+        recv(&f.s.handle.take_back(taking_back(vec![saved])), 120),
+        TakenBack::Offline
     );
     assert!(f.rig.server_card("book", UID).is_some());
     assert!(recv(&f.s.handle.read_card(DAV, UID), 30).unwrap().is_some());

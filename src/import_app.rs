@@ -76,7 +76,7 @@ pub struct Import {
     update: bool,
     /// Where each card stands against the chosen book.
     places: Vec<Place>,
-    /// The UIDs of the contacts this import added, which Undo removes.
+    /// The contacts this import added, as saved, which Undo removes.
     added: Vec<String>,
     stage: Stage,
     /// The card being saved, or the next one.
@@ -109,6 +109,11 @@ const UNDO_WAIT: Duration = Duration::from_secs(15);
 const NAMED: usize = 5;
 /// A longer name is cut in the result.
 const NAME_CHARS: usize = 40;
+
+/// A card as EDS gave it, with the pictures of its links inside: those files can go before Undo is pressed.
+fn inline(card: &str) -> String {
+    String::from_utf8_lossy(&card_text(&Card::parse(card), &read_link)).into_owned()
+}
 
 /// Whether the result needs a window: something could not be saved. Anything else is said in a toast.
 fn keeps_window(end: End, failed: usize) -> bool {
@@ -378,7 +383,7 @@ impl App {
                         if let SaveOutcome::Saved { card } | SaveOutcome::WaitingToSync { card } =
                             &o
                         {
-                            imp.added.push(Card::parse(card).contact().uid.clone());
+                            imp.added.push(inline(card));
                         }
                     }
                     After::Failed => imp.fail(self.state.config.name_order),
@@ -549,7 +554,7 @@ impl App {
         self.ed.history.record(Step::Imported {
             seq,
             book: imp.books[imp.book].clone(),
-            uids: imp.added,
+            added: imp.added,
         });
         let Some(text) = message else {
             return Task::none();

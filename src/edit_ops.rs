@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use contacts_core::{Card, ContactId, Draft, DraftState, Edit, repair};
 use cosmic::app::Task;
-use eds::{DeleteOutcome, SaveOutcome};
+use eds::{DeleteOutcome, SaveOutcome, TakenBack};
 
 use crate::app::{App, Message};
 use crate::decide::{AfterDelete, DELETE_WAIT, Why, after_delete, can_edit, delete_refused};
@@ -157,7 +157,7 @@ impl App {
     }
 
     pub(crate) fn undo_import(&mut self, import: u64) -> Task<Message> {
-        if self.ed.history_job.is_some() {
+        if self.ed.session.is_some() || self.ed.history_job.is_some() {
             return Task::none();
         }
         let step = self
@@ -177,16 +177,20 @@ impl App {
             Step::Imported {
                 seq: import,
                 book,
-                uids,
+                added,
             } => {
                 let refused = self.refuse_delete(&book);
-                let rx = refused
-                    .is_none()
-                    .then(|| self.eds.delete_all(&book, uids.clone()));
+                let rx = refused.is_none().then(|| {
+                    self.eds.take_back(eds::TakeBack {
+                        book: book.clone(),
+                        added: added.clone(),
+                        same: crate::import::unchanged(),
+                    })
+                });
                 let step = Step::Imported {
                     seq: import,
                     book,
-                    uids,
+                    added,
                 };
                 let Some(rx) = rx else {
                     self.restore_step(redo, step);
@@ -200,8 +204,8 @@ impl App {
                     seen: None,
                 });
                 cosmic::task::future(async move {
-                    let o = rx.recv().await.unwrap_or(DeleteOutcome::Interrupted);
-                    Message::Edit(EditMsg::HistoryDeleted(seq, o))
+                    let o = rx.recv().await.unwrap_or(TakenBack::Interrupted);
+                    Message::Edit(EditMsg::ImportTakenBack(seq, o))
                 })
             }
             Step::Edit { key, name, undo } => {
@@ -352,22 +356,6 @@ impl App {
             return Task::none();
         };
         let done = matches!(o, DeleteOutcome::Deleted | DeleteOutcome::AlreadyGone);
-        if let Step::Imported { uids, .. } = &job.step {
-            // Importing the file again is the way back, so there is nothing to redo.
-            let count = uids.len();
-            return if done {
-                self.toast(fl!("import-removed", count = count), 4)
-            } else {
-                let offline = o == DeleteOutcome::Offline;
-                self.restore_step(job.redo, job.step);
-                let text = if offline {
-                    fl!("toast-delete-offline")
-                } else {
-                    fl!("import-remove-failed")
-                };
-                self.toast(text, 6)
-            };
-        }
         let name = job.step.name().to_string();
         if done {
             self.ed.history.done_undo(job.step);
@@ -385,6 +373,24 @@ impl App {
             self.restore_step(job.redo, job.step);
             self.toast(fl!("history-remove-failed", name = name), 5)
         }
+    }
+
+    pub(crate) fn import_taken_back(&mut self, seq: u64, o: TakenBack) -> Task<Message> {
+        let Some(job) = self.ed.history_job.take_if(|j| j.seq == seq) else {
+            return Task::none();
+        };
+        // Importing the file again is the way back, so there is nothing to redo.
+        let (text, again) = match &o {
+            TakenBack::Done(t) => (taken_back_text(t), t.failed > 0),
+            TakenBack::Offline => (fl!("toast-delete-offline"), true),
+            TakenBack::Failed { .. } | TakenBack::Interrupted => {
+                (fl!("import-remove-failed"), true)
+            }
+        };
+        if again {
+            self.restore_step(job.redo, job.step);
+        }
+        self.toast(text, 6)
     }
 
     // ---- closing
@@ -406,21 +412,6 @@ impl App {
             })
             .collect();
         deletes.extend(self.ed.history_job.as_ref().and_then(uncreating));
-        if let Some(HistoryJob {
-            step: Step::Imported { book, uids, .. },
-            ..
-        }) = &self.ed.history_job
-        {
-            for uid in uids {
-                let id = ContactId::new(book, uid);
-                if let Some(e) = self.state.directory().get(&id) {
-                    deletes.push(Delete {
-                        book: book.clone(),
-                        seen: text_of(e.card()),
-                    });
-                }
-            }
-        }
         if !deletes.is_empty()
             && let Err(e) = hand_over(&deletes)
         {
@@ -438,6 +429,18 @@ impl App {
         self.ed.writer.flush(Duration::from_secs(3));
         leave()
     }
+}
+
+/// What came of undoing an import, one part for each thing that happened.
+fn taken_back_text(t: &eds::Tally) -> String {
+    let mut parts = vec![fl!("import-removed", count = t.removed)];
+    if t.kept > 0 {
+        parts.push(fl!("import-kept", count = t.kept));
+    }
+    if t.failed > 0 {
+        parts.push(fl!("import-not-undone", count = t.failed));
+    }
+    parts.join(" · ")
 }
 
 /// The delete that an undo of a new contact is waiting on.
@@ -507,6 +510,28 @@ fn delete_name(o: &DeleteOutcome) -> &'static str {
 mod tests {
     use super::*;
     use cosmic::iced::window::Id;
+
+    #[test]
+    fn the_message_after_undoing_an_import_says_what_was_left() {
+        let said = |removed, kept, failed| {
+            taken_back_text(&eds::Tally {
+                removed,
+                kept,
+                failed,
+                gone: 0,
+            })
+            .replace(['\u{2068}', '\u{2069}'], "")
+        };
+        assert_eq!(said(3, 0, 0), "Removed 3 contacts");
+        assert_eq!(
+            said(40, 2, 0),
+            "Removed 40 contacts · 2 changed since were kept"
+        );
+        assert_eq!(
+            said(1, 1, 5),
+            "Removed 1 contact · 1 changed since was kept · Could not undo 5"
+        );
+    }
 
     #[test]
     fn closing_during_an_undone_add_deletes_the_card_as_eds_gave_it() {

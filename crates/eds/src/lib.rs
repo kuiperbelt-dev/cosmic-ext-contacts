@@ -40,6 +40,7 @@ pub use steps::{
     is_rejected, is_transient, is_unreachable, same_card, without_etag,
 };
 pub use vcard::card_uid;
+pub use writer::{TakeBack, TakenBack, Tally};
 
 pub use async_channel::Receiver;
 
@@ -188,17 +189,13 @@ impl Handle {
         rx
     }
 
-    /// Removes several cards of a book in one go, whatever they hold now: for taking back an import. Refused, never
-    /// queued, when the book is offline.
-    pub fn delete_all(&self, book: &str, uids: Vec<String>) -> Receiver<DeleteOutcome> {
+    /// Takes back what an import wrote, leaving alone the cards changed since. Refused, never queued, when the book
+    /// is offline.
+    pub fn take_back(&self, what: TakeBack) -> Receiver<TakenBack> {
         let (reply, rx) = writer::Reply::new();
         let _ = self
             .commands
-            .try_send(Command::Write(writer::WriteReq::DeleteAll {
-                book: book.to_string(),
-                uids,
-                reply,
-            }));
+            .try_send(Command::Write(writer::WriteReq::TakeBack { what, reply }));
         rx
     }
 

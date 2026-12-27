@@ -8,7 +8,8 @@ use contacts_core::{
     Card, Contact, NameSource, NoPhotos, PartialDate, Prop, card_for_eds, fold, repair,
 };
 
-use crate::share::{card_text_as, escaped, is_internal};
+use crate::edit_app::read_link;
+use crate::share::{card_text, card_text_as, escaped, is_internal};
 
 /// The largest file read, and the most cards taken from one.
 pub const MAX_FILE: usize = 64 << 20;
@@ -585,6 +586,18 @@ fn holds(intended: &Contact, stored: &Contact) -> bool {
         && intended.addresses.len() == stored.addresses.len()
 }
 
+/// Whether a contact still says what an import saved: `saved` has its pictures inside, `now` is as EDS holds it.
+pub fn unchanged() -> eds::Matcher {
+    Arc::new(|saved, now| {
+        let inline = |text: &str| card_text(&Card::parse(text), &read_link);
+        let saved = Incoming {
+            uid: String::new(),
+            text: String::from_utf8_lossy(&inline(saved)).into_owned(),
+        };
+        is_same(&Card::from_bytes(&inline(now)), &saved)
+    })
+}
+
 /// The matcher EDS asks "is the card I wrote there?" with.
 pub fn matcher() -> eds::Matcher {
     Arc::new(|intended, stored| {
@@ -1099,6 +1112,29 @@ mod tests {
             placed(&file, &[]),
             [Place::New, Place::New, Place::Again, Place::Again]
         );
+    }
+
+    #[test]
+    fn a_contact_edited_since_the_import_is_not_the_one_it_saved() {
+        let same = unchanged();
+        let saved = card("VERSION:3.0\r\nUID:a\r\nFN:Ann\r\nTEL:1\r\n");
+        let as_held = card(
+            "VERSION:3.0\r\nUID:a\r\nTEL;X-EVOLUTION-E164=+1:1\r\nFN:Ann\r\nREV:2026\r\n\
+             X-EVOLUTION-WEBDAV-ETAG:8\r\n",
+        );
+        assert!(same(&saved, &as_held));
+        assert!(!same(
+            &saved,
+            &card("VERSION:3.0\r\nUID:a\r\nFN:Ann\r\nTEL:1\r\nNOTE:tea\r\n")
+        ));
+        assert!(!same(
+            &saved,
+            &card("VERSION:3.0\r\nUID:a\r\nFN:Ann\r\nTEL:2\r\n")
+        ));
+        assert!(!same(
+            &saved,
+            &card("VERSION:3.0\r\nUID:a\r\nFN:Ann\r\nTEL:1\r\nPHOTO;ENCODING=b:AAAA\r\n")
+        ));
     }
 
     #[test]

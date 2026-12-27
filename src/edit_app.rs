@@ -85,6 +85,7 @@ pub enum EditMsg {
     Undo,
     Redo,
     HistoryDone(u64, SaveOutcome),
+    ImportTakenBack(u64, eds::TakenBack),
     HistoryDeleted(u64, eds::DeleteOutcome),
     Picture(crate::picture::Msg),
     /// The window was closed or the menu asked to quit.
@@ -107,11 +108,12 @@ pub enum Step {
         name: String,
         text: String,
     },
-    /// The contacts one import added: undo removes them.
+    /// What one import wrote: undo takes it back.
     Imported {
         seq: u64,
         book: String,
-        uids: Vec<String>,
+        /// The contacts added, as saved, with their pictures inside.
+        added: Vec<String>,
     },
 }
 
@@ -917,6 +919,7 @@ impl App {
             EditMsg::Redo => self.history_run(true),
             EditMsg::UndoImport(seq) => self.undo_import(seq),
             EditMsg::HistoryDone(seq, o) => self.history_done(seq, o),
+            EditMsg::ImportTakenBack(seq, o) => self.import_taken_back(seq, o),
             EditMsg::HistoryDeleted(seq, o) => self.history_deleted(seq, o),
             EditMsg::Picture(p) => self.picture_msg(p),
             EditMsg::CloseWindow => self.close_window(),

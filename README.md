@@ -1,97 +1,93 @@
+<img src="https://kuiperbelt.dev/img/app-contacts.svg" alt="" width="96" align="right">
+
 # Contacts
 
-A contacts app for the COSMIC™ desktop, written in Rust with libcosmic. It shows, edits and imports the contacts that
-Evolution Data Server (EDS) holds for your online accounts and on this computer.
+The missing link to your Google contacts. Fix a phone number on your desktop and it's right on your phone too. Works with other accounts as well.
+
+[Manual](docs/MANUAL.md) · [kuiperbelt.dev/contacts](https://kuiperbelt.dev/contacts/) · [What's new](CHANGELOG.md)
 
 ![The contact list and a card](docs/images/list.png)
 
-## What it does
-
-- Lists every contact, by address book or group, and finds one as you type: names, nicknames, companies, email and
-  postal addresses, notes, and phone numbers by their digits.
-- Opens email, phone, message, map and web links from a card, and copies any field.
-- Adds, edits and deletes contacts, including pictures and groups. Deletions can be undone for 10 seconds, and saved
-  changes can be undone while the app is open.
-- Keeps unsaved changes as drafts. When a save is refused or the contact changed elsewhere, it says so and keeps your
-  edit.
-- Imports vCard files, and copies or exports one contact as a vCard.
-- Follows changes made in other apps while it is open.
-- Says when an online account needs you to sign in again.
-
-[The manual](docs/MANUAL.md) explains each of these.
+Other accounts means Nextcloud and anything else that speaks CardDAV, or no account at all: contacts can stay on this computer. The contacts are the same ones Evolution and GNOME Contacts show.
 
 ## Install
 
-On Ubuntu 24.04, Debian 13 or another system that uses .deb packages, download
-`cosmic-ext-contacts_0.2.1_amd64.deb` from the
-[releases page](https://github.com/kuiperbelt-dev/cosmic-ext-contacts/releases) and install it:
+Add my package source once, and you get updates with the rest of your system:
 
 ```sh
-sudo apt install ./cosmic-ext-contacts_0.2.1_amd64.deb
+curl -LO https://apt.kuiperbelt.dev/kuiperbelt-archive.deb
+sudo apt install ./kuiperbelt-archive.deb
+sudo apt update
+sudo apt install cosmic-ext-contacts
 ```
 
-Version 0.1.0 only reads contacts. To install from source, see [Building](#building), then run `sudo just install`.
+After that all my apps are in COSMIC Store too.
 
-It needs `evolution-data-server`, and `gnome-online-accounts-gtk` for online accounts; the package installs both.
-`xdg-utils` opens links.
+If you'd rather not add it, download the `.deb` from the [releases page](https://github.com/kuiperbelt-dev/cosmic-ext-contacts/releases), open a terminal in the folder it's in, and run:
 
-## Keys
+```sh
+sudo apt install ./cosmic-ext-contacts_*_amd64.deb
+```
 
-The most used ones. Ctrl+? in the app lists all of them.
+It's for Pop!_OS, Ubuntu 24.04 or newer, and Debian 13, on 64-bit Intel and AMD processors. Contacts is made for COSMIC.
+
+## First steps
+
+Click **Accounts…** at the bottom of the sidebar, add your Google or other account, and leave its contacts switched on. Its address book shows up in the sidebar. If you have a `.vcf` file from somewhere else, use **File > Import…**.
 
 | Key | Does |
 |---|---|
-| Ctrl+F | Search |
+| Ctrl+F | Search names, companies, numbers, addresses and notes |
 | Ctrl+N | New contact |
-| Ctrl+E, or Enter on a card | Edit |
+| Ctrl+E | Edit |
 | Ctrl+S | Save |
-| Delete | Delete the contact |
-| Ctrl+Z, Ctrl+Shift+Z | Undo, redo |
-| Ctrl+Shift+I, Ctrl+Shift+E | Import, export |
-| F9, F6 | Sidebar, next pane |
+| Ctrl+Z | Undo, also a delete |
+| Ctrl+? | All keys |
 
-## Where data is stored
-
-Contacts belong to EDS, which other apps such as Evolution and GNOME Contacts share. EDS keeps them under
-`~/.local/share/evolution/` and `~/.cache/evolution/`. The app adds:
-
-- settings in `~/.config/cosmic/dev.kuiperbelt.Contacts/`
-- drafts of unsaved changes in `~/.local/state/cosmic-ext-contacts/drafts/`
-- copies of cards an import replaced, as `~/.local/state/cosmic-ext-contacts/replaced-*.vcf`
-
-## What it connects to
-
-The app makes no network connection. It talks to EDS over the session D-Bus, and EDS talks to your accounts' servers.
-It starts `xdg-open` for a link you click, `xdg-mime` to see whether an app handles `tel:`, `sms:` and `geo:`, and
-`gnome-online-accounts-gtk` for **Accounts…**. With no maps app, an address opens in the browser at openstreetmap.org.
+If a contact changed somewhere else while you were editing it, you see both versions and pick what to keep.
 
 ## Known limits
 
-- No "My Card", merging of duplicates or panel applet.
-- Groups are changed one contact at a time. They cannot be renamed or deleted as a whole.
-- Mailing lists and Apple-style groups are shown but not edited. Chat accounts and social profiles are too.
-- Export and copy take one contact at a time.
-- [`docs/DESIGN.md`](docs/DESIGN.md#known-limits) lists limits in how some unusual cards are read and written.
+- It doesn't merge duplicates.
+- You add people to a group one at a time, and can't rename a whole group.
+- You export one contact at a time.
+- Mailing lists, chat accounts and social profiles are shown but can't be edited.
+- English only.
 
-## Building
+## Privacy and files
 
-You need Rust (edition 2024), `just`, `pkg-config` and `libxkbcommon-dev`. EDS is needed only to run.
+Contacts doesn't collect anything and makes no network connections of its own. Your contacts are kept and synced by Evolution Data Server, a part of the system that other apps use too, and it talks to your accounts. Without a maps app, clicking an address opens OpenStreetMap in your browser.
+
+| Where | What |
+|---|---|
+| `~/.local/share/evolution/`, `~/.cache/evolution/` | The contacts, kept by Evolution Data Server |
+| `~/.config/cosmic/io.github.prestonbrown.cosmic_ext_contacts/` | Settings |
+| `~/.local/state/cosmic-ext-contacts/` | Edits you haven't saved, and cards that an import replaced |
+
+## Build it yourself
+
+You need a current stable [Rust](https://rustup.rs) and these packages:
 
 ```sh
-cargo build --release
-env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS cargo test --workspace
-cargo fmt --check
-cargo clippy --workspace --all-targets --all-features
+sudo apt install build-essential just pkg-config libxkbcommon-dev libwayland-dev
+git clone https://github.com/kuiperbelt-dev/cosmic-ext-contacts
+cd cosmic-ext-contacts
+just build-release
+sudo just install
 ```
 
-`tools/test-eds.sh test` runs the EDS tests against a private EDS in a scratch folder, and
-`tools/test-eds.sh run -- PROGRAM` runs a program against it with made-up contacts. The window scripts
-(`tools/e2e*.sh`, `tools/screenshots.sh`) need `vdesk`, a headless desktop wrapper that is not part of this repository.
+`tools/build-deb.sh` makes the `.deb`. Run it on Ubuntu 24.04 with Rust installed; it gets the rest with `apt`.
 
-`tools/check-deb-local.sh` builds and checks the .deb in a container. `vendor/iced_graphics` is a patched copy of a
-third-party crate (`vendor/iced_graphics/PATCH.md`). `THIRD-PARTY-LICENSES.md` lists the licenses of everything linked.
+## Feedback and contributing
+
+My apps don't phone home, so I only know what you tell me. What broke, what's missing, what gets on your nerves? [Send feedback](https://kuiperbelt.dev/feedback/) or open an [issue](https://github.com/kuiperbelt-dev/cosmic-ext-contacts/issues). Tell me if you like something, too.
+
+If you like to tinker, it's all here. Take Contacts apart, build your own version, send me a pull request. [docs/DESIGN.md](docs/DESIGN.md) explains how it works inside.
 
 ## License
 
-The source is GPL-3.0-or-later. The built program links GPL-3.0-only crates from libcosmic, so the binary is
-distributed under GPL-3.0. COSMIC is a trademark of System76, Inc.; this is an independent project.
+[GPL-3.0-or-later](LICENSE). The package includes some GPL-3.0-only code from COSMIC, so the package as a whole is GPL-3.0. [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md) lists everything built into it.
+
+COSMIC is a trademark of System76, Inc. Contacts is an independent project and is not affiliated with or endorsed by System76.
+
+This project was written with substantial help from AI coding tools, and reviewed and tested by a human.

@@ -141,16 +141,15 @@ Choose **File > Import…** (Ctrl+Shift+I) and pick a `.vcf` file.
 
 ![The import dialog](images/import.png)
 
-The dialog says how many contacts the file holds and asks which address book they go into. A contact that is already
-there, by its identifier, can be kept as it is or replaced with the file's version. Replacing removes details that only
-the old card had. The old cards are first saved to a file, and the message names it. To get one back, import that file
-and choose **Replace**.
+The dialog says how many contacts the file holds and asks which address book they go into. A contact is already there
+when the book has one with the same identifier, or with the same name and one of its phone numbers or email addresses.
+It can be kept as it is or replaced with the file's version. Replacing removes details that only the old card had. The
+old cards are first saved to a file, and the message names it. To get one back, import that file and choose
+**Replace**. A person who is in the file twice comes in once.
 
-A card without an identifier counts as new, so importing such a file twice adds its contacts twice.
-
-A message says how many contacts were added, and where the old cards were saved. If some could not be saved, a dialog
-stays up and names the first few. If the contacts in the file
-have identifiers, import it again and choose **Keep what is there** to add only the missing ones.
+A message says how many contacts were added, and where the old cards were saved. **Undo** on that message, or Ctrl+Z,
+removes the contacts the import added. If some could not be saved, a dialog stays up and names the first few. Import the
+file again and choose **Keep what is there** to add only the missing ones.
 
 If the address book cannot be reached, the import stops and says how many contacts went in. **Try again** goes on with
 the rest.

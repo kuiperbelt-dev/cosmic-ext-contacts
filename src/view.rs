@@ -88,11 +88,7 @@ pub fn header_start(app: &App) -> Vec<Element<'_, Message>> {
             let writable = st.book(&e.id().book).map(|b| b.book.writable);
             crate::decide::can_edit(writable, e.contact().kind)
         });
-    let can_save = app
-        .ed
-        .session
-        .as_ref()
-        .is_some_and(|s| !s.saving && !s.problem());
+    let can_save = app.ed.session.as_ref().is_some_and(|s| s.can_save());
     let drafts = app
         .ed
         .index

@@ -448,7 +448,7 @@ impl App {
         let Some(s) = self.ed.session.as_mut() else {
             return Task::none();
         };
-        if s.saving || s.problem() {
+        if !s.can_save() {
             return Task::none();
         }
         if !s.changed() {

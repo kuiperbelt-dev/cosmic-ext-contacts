@@ -11,6 +11,7 @@
 - Names too long for the list end in an ellipsis.
 - **Person** and **Company** are no longer cut off in a narrow window.
 - About has a link to send feedback.
+- **Add** is gray until a new contact has something in it.
 - The import dialog counts contacts, not cards.
 - While you type a search, the first result is selected and the top of the list shows. After clearing it, or changing
   books, the list scrolls to the open contact.

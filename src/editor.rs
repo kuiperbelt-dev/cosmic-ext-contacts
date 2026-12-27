@@ -416,6 +416,12 @@ impl Session {
         self.edit.card().bytes() != self.edit.original().bytes()
     }
 
+    /// Whether Add or Save does anything: not while saving or with a half-filled date, and not for a new contact
+    /// with nothing in it.
+    pub fn can_save(&self) -> bool {
+        !self.saving && !self.problem() && (!self.is_new || self.changed())
+    }
+
     /// The kind the card will have.
     pub fn kind(&self) -> Kind {
         if self.company {
@@ -791,6 +797,16 @@ mod tests {
         let s = session();
         assert!(!s.changed());
         assert_eq!(s.edit.card().bytes(), CARD.as_bytes());
+    }
+
+    #[test]
+    fn add_waits_for_something_in_a_new_contact() {
+        let mut s = Session::create("b");
+        assert!(!s.can_save());
+        s.apply(Op::Text(Text::Given, "Anna".into()), now());
+        assert!(s.can_save());
+        // An untouched saved card can be finished.
+        assert!(session().can_save());
     }
 
     #[test]

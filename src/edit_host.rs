@@ -85,10 +85,14 @@ impl EditHost {
     }
 
     /// Contacts with changes that are not saved anywhere else.
+    /// How many contacts have changes waiting for the person. The one in the open form is in front of them.
     pub fn unsaved(&self) -> usize {
+        let open = self.session.as_ref().map(|s| (&s.book, &s.uid));
         self.index
-            .values()
-            .filter(|s| !matches!(s, DraftState::WaitingToSync))
+            .iter()
+            .filter(|((book, uid), s)| {
+                !matches!(s, DraftState::WaitingToSync) && open != Some((book, uid))
+            })
             .count()
     }
 }
@@ -492,7 +496,7 @@ mod tests {
         assert!(!h.index.contains_key(&("one".to_string(), uid.clone())));
         h.tick(late());
         assert!(on_disk(&h, "two", &uid).is_some());
-        assert_eq!(h.unsaved(), 1);
+        assert_eq!(h.index.len(), 1);
         // Typing after the choice reaches the file.
         h.change(Op::Text(Text::Family, "Quill".into()), Instant::now());
         h.tick(late());
@@ -549,6 +553,20 @@ mod tests {
                 .is_none(),
             "a tick is already queued"
         );
+    }
+
+    #[test]
+    fn the_unsaved_count_leaves_out_the_open_form() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut host = EditHost::in_dir(dir.path().to_path_buf());
+        let session = Session::create("b");
+        let key = (session.book.clone(), session.uid.clone());
+        host.index.insert(key, DraftState::Editing);
+        host.index
+            .insert(("b".into(), "other".into()), DraftState::Editing);
+        assert_eq!(host.unsaved(), 2);
+        host.open(session);
+        assert_eq!(host.unsaved(), 1);
     }
 
     #[test]

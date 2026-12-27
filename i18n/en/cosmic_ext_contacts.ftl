@@ -275,8 +275,8 @@ import-found = { $count ->
    *[other] { $count } contacts in this file.
 }
 import-unreadable = { $count ->
-    [one] 1 card could not be read and is left out.
-   *[other] { $count } cards could not be read and are left out.
+    [one] 1 contact could not be read
+   *[other] { $count } contacts could not be read
 }
 import-duplicates = { $count ->
     [one] 1 is already in { $book }.

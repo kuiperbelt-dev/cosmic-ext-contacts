@@ -92,6 +92,15 @@ fn width_of(width: Length) -> f32 {
     }
 }
 
+/// The height of a standard button.
+const BUTTON_H: f32 = 32.0;
+
+/// A list under its button, their left edges in line. Centered, a list wider than its button reaches past the
+/// pane.
+fn under(button_h: f32) -> widget::popover::Position {
+    widget::popover::Position::Point(cosmic::iced::Point::new(0.0, button_h))
+}
+
 /// A button that opens a list to pick from. Both the button and the list are reachable with Tab.
 pub(crate) fn choice<'a>(
     app: &App,
@@ -131,7 +140,7 @@ pub(crate) fn choice<'a>(
         (!open).then_some(id),
     )));
     let mut p = widget::popover(toggle)
-        .position(widget::popover::Position::Bottom)
+        .position(under(if small { LABEL_H } else { BUTTON_H }))
         .on_close(Message::Edit(crate::edit_app::EditMsg::Menu(None)));
     if open {
         let mut list = column::with_capacity(options.len());
@@ -459,7 +468,7 @@ fn add_menu<'a>(app: &'a App, s: &Session) -> Element<'a, Message> {
             (!open).then_some(MenuId::Add),
         )));
     let mut p = widget::popover(toggle)
-        .position(widget::popover::Position::Bottom)
+        .position(under(BUTTON_H))
         .on_close(Message::Edit(crate::edit_app::EditMsg::Menu(None)));
     if open {
         let mut menu = column::with_capacity(items.len());

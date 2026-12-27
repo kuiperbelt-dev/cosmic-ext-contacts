@@ -162,6 +162,19 @@ pub(crate) fn shown_label(label: &Label) -> String {
     }
 }
 
+/// The caption of a built-in label of an email or an address: "Home" alone does not say which of the two it is.
+pub(crate) fn kind_caption(kind: ListKind, label: &str) -> Option<String> {
+    Some(match (kind, label) {
+        (ListKind::Emails, "home") => fl!("caption-home-email"),
+        (ListKind::Emails, "work") => fl!("caption-work-email"),
+        (ListKind::Emails, "other") => fl!("caption-other-email"),
+        (ListKind::Addresses, "home") => fl!("caption-home-address"),
+        (ListKind::Addresses, "work") => fl!("caption-work-address"),
+        (ListKind::Addresses, "other") => fl!("caption-other-address"),
+        _ => return None,
+    })
+}
+
 fn field(kind: FieldKind, label: &str, text: &str, click: Option<Launch>) -> Field {
     Field {
         kind,
@@ -290,7 +303,7 @@ pub fn build(entry: &Entry, ctx: &Ctx) -> CardView {
     for e in &c.emails {
         fields.push(field(
             FieldKind::Email,
-            &shown_label(&e.label),
+            &kind_caption(ListKind::Emails, &e.label.name).unwrap_or_else(|| shown_label(&e.label)),
             &e.value,
             actions::mail(&e.value),
         ));
@@ -302,7 +315,8 @@ pub fn build(entry: &Entry, ctx: &Ctx) -> CardView {
         }
         let mut f = field(
             FieldKind::Address,
-            &shown_label(&a.label),
+            &kind_caption(ListKind::Addresses, &a.label.name)
+                .unwrap_or_else(|| shown_label(&a.label)),
             &text,
             actions::map(&a.value, ctx.map, ctx.handlers),
         );
@@ -546,6 +560,18 @@ mod tests {
         URL:example.test\r\nBDAY:19800402\r\nNOTE:Likes tea.\r\nCATEGORIES:Book club\r\n";
 
     #[test]
+    fn an_email_and_an_address_say_which_they_are() {
+        let card = "FN:A B\r\nTEL;TYPE=HOME:555 0142\r\nEMAIL;TYPE=HOME:a@example.test\r\nADR;TYPE=WORK:;;1 Elm St;;;;\r\n";
+        let d = dir(&[("b", "u", card)]);
+        let labels: Vec<String> = view(&d, "b", "u", ALL)
+            .fields
+            .into_iter()
+            .map(|f| f.label)
+            .collect();
+        assert_eq!(labels, ["Home", "Home email", "Work address"]);
+    }
+
+    #[test]
     fn a_button_asks_which_number_when_the_card_prefers_none() {
         let two = "FN:A B\r\nTEL;TYPE=CELL:555 0142\r\nTEL;TYPE=WORK:555 0143\r\n";
         let one = "FN:C D\r\nTEL;TYPE=CELL:555 0142\r\nTEL;TYPE=WORK,PREF:555 0143\r\n";
@@ -571,8 +597,8 @@ mod tests {
             [
                 (FieldKind::Phone, "Mobile", "+1 555 0100"),
                 (FieldKind::Phone, "Work", "555 0111"),
-                (FieldKind::Email, "Work", "ann@example.test"),
-                (FieldKind::Address, "Home", "1 Main St\nSampletown, 12345"),
+                (FieldKind::Email, "Work email", "ann@example.test"),
+                (FieldKind::Address, "Home address", "1 Main St\nSampletown, 12345"),
                 (FieldKind::Url, "", "example.test"),
                 (FieldKind::Date, "Birthday", "April 2, 1980"),
             ]

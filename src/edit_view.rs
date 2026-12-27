@@ -6,7 +6,7 @@ use cosmic::widget::{self, button, column, container, icon, row, text};
 use cosmic::{Element, theme};
 
 use crate::app::{App, Message};
-use crate::card::{label_title, month_name};
+use crate::card::{kind_caption, label_title, month_name};
 use crate::decide::Notice;
 use crate::edit_app::MenuId;
 use crate::editor::{Add, DateOf, Op, Opt, Part, Session, Spot, Text};
@@ -165,7 +165,7 @@ fn label_menu<'a>(
     } else if label.name.is_empty() {
         fl!("edit-no-label")
     } else {
-        label_title(&label.name)
+        kind_caption(kind, &label.name).unwrap_or_else(|| label_title(&label.name))
     };
     let menu = choice(
         app,

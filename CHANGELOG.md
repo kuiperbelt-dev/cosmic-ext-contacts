@@ -42,6 +42,7 @@
 - A right click on a contact offers Edit, Email, Copy as vCard, Export and Delete. **Email** is also in the Edit menu.
 - **Unsaved changes** no longer counts the contact you are editing.
 - **Email** has an envelope icon and **Message** a speech bubble.
+- Email and address captions say which they are: **Home email**, **Work address**.
 
 ## 0.2.1 (2026-12-26)
 

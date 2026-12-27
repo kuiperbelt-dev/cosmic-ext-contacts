@@ -12,6 +12,7 @@ use crate::decide::{DeleteQueue, History};
 use crate::draft_io::{DraftWriter, default_dir};
 use crate::edit_app::{HistoryJob, Key, MenuId, Seen, Step};
 use crate::editor::{Op, Session};
+use crate::import_undo::Unfinished;
 
 pub struct EditHost {
     pub session: Option<Session>,
@@ -21,6 +22,8 @@ pub struct EditHost {
     pub index: HashMap<Key, DraftState>,
     pub history: History<Step>,
     pub history_job: Option<HistoryJob>,
+    /// An import's undo that the last run was closed in the middle of, until its book can take it.
+    pub undo_left: Option<Unfinished>,
     pub deletes: DeleteQueue<Seen>,
     /// When the card's Delete button was last pressed.
     pub delete_press: Option<std::time::Instant>,
@@ -51,6 +54,7 @@ impl EditHost {
         EditHost {
             session: None,
             writer: DraftWriter::start(dir.clone()),
+            undo_left: crate::import_undo::left(&dir),
             dir,
             index: HashMap::new(),
             history: History::default(),

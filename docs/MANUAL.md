@@ -151,7 +151,7 @@ The dialog says how many contacts the file holds and asks which address book the
 - Any other contact comes in as one of its own, even with the same name.
 
 A message says how many contacts were added, and where the old cards were saved. **Undo** on that message, or Ctrl+Z,
-removes the contacts the import added and puts back the ones it replaced. One that was changed since then is kept, and the message says so. If some could not be saved, a dialog stays up and names the first few. Import the
+removes the contacts the import added and puts back the ones it replaced. One that was changed since then is kept, and the message says so. If the window is closed before the undo is done, it is finished at the next start. If some could not be saved, a dialog stays up and names the first few. Import the
 file again and choose **Keep what is there** to add only the missing ones.
 
 If the address book cannot be reached, the import stops and says how many contacts went in. **Try again** goes on with

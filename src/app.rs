@@ -550,7 +550,10 @@ impl App {
         }
         self.want_big();
         self.want_photos();
-        let verify = self.verify_ready(&out.touched, false);
+        let verify = Task::batch([
+            self.verify_ready(&out.touched, false),
+            self.finish_undo_left(),
+        ]);
         if probe::enabled()
             && !self.full_logged
             && std::env::var("CONTACTS_PROBE_EXPECT")

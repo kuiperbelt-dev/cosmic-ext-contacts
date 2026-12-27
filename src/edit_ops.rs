@@ -10,6 +10,7 @@ use crate::app::{App, Message};
 use crate::decide::{AfterDelete, DELETE_WAIT, Why, after_delete, can_edit, delete_refused};
 use crate::edit_app::{EditMsg, HistoryJob, Seen, Step, await_save, matcher_for, read_link};
 use crate::fl;
+use crate::import_undo::Unfinished;
 use crate::leave::{Delete, hand_over, leave};
 use crate::undo_toast::About;
 
@@ -190,6 +191,19 @@ impl App {
                         matcher: crate::import::matcher(),
                     })
                 });
+                if rx.is_some() {
+                    let kept = crate::import_undo::keep(
+                        &self.ed.dir,
+                        &Unfinished {
+                            book: book.clone(),
+                            added: added.clone(),
+                            replaced: replaced.clone(),
+                        },
+                    );
+                    if let Err(e) = kept {
+                        say!("{} edit: undo not kept: {:?}", crate::clock(), e.kind());
+                    }
+                }
                 let step = Step::Imported {
                     seq: import,
                     book,
@@ -379,13 +393,41 @@ impl App {
         }
     }
 
+    /// Goes on with an import's undo from the last run, once its book can take it.
+    pub(crate) fn finish_undo_left(&mut self) -> Task<Message> {
+        let Some(u) = &self.ed.undo_left else {
+            return Task::none();
+        };
+        let ready = self
+            .state
+            .book(&u.book)
+            .is_some_and(|b| b.loaded && delete_refused(Some(b.book.status)).is_none());
+        if !ready || self.ed.history_job.is_some() {
+            return Task::none();
+        }
+        let Some(u) = self.ed.undo_left.take() else {
+            return Task::none();
+        };
+        self.run_step(
+            false,
+            Step::Imported {
+                seq: LEFT_OVER,
+                book: u.book,
+                added: u.added,
+                replaced: u.replaced,
+            },
+        )
+    }
+
     pub(crate) fn import_taken_back(&mut self, seq: u64, o: TakenBack) -> Task<Message> {
         let Some(job) = self.ed.history_job.take_if(|j| j.seq == seq) else {
             return Task::none();
         };
+        crate::import_undo::done(&self.ed.dir);
+        let left_over = matches!(job.step, Step::Imported { seq: LEFT_OVER, .. });
         // Importing the file again is the way back, so there is nothing to redo.
         let (text, again) = match &o {
-            TakenBack::Done(t) => (taken_back_text(t), t.failed > 0),
+            TakenBack::Done(t) => (taken_back_text(&counted(*t, left_over)), t.failed > 0),
             TakenBack::Offline => (fl!("toast-delete-offline"), true),
             TakenBack::Failed { .. } | TakenBack::Interrupted => {
                 (fl!("import-remove-failed"), true)
@@ -433,6 +475,17 @@ impl App {
         self.ed.writer.flush(Duration::from_secs(3));
         leave()
     }
+}
+
+/// The number of no import of this run: its undo was begun by the run before.
+const LEFT_OVER: u64 = 0;
+
+/// The tally to say. An undo begun by the run before may have removed some cards then, which are gone now.
+fn counted(mut t: eds::Tally, left_over: bool) -> eds::Tally {
+    if left_over {
+        t.removed += t.gone;
+    }
+    t
 }
 
 /// What came of undoing an import, one part for each thing that happened.
@@ -544,6 +597,17 @@ mod tests {
         );
         assert_eq!(said(0, 40, 0, 0), "Restored 40");
         assert_eq!(said(3, 40, 0, 0), "Removed 3 contacts · Restored 40");
+    }
+
+    #[test]
+    fn a_finished_left_over_undo_counts_what_the_run_before_removed() {
+        let t = eds::Tally {
+            removed: 2,
+            gone: 3,
+            ..eds::Tally::default()
+        };
+        assert_eq!(counted(t, true).removed, 5);
+        assert_eq!(counted(t, false).removed, 2);
     }
 
     #[test]

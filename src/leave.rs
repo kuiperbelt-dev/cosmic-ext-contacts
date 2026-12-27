@@ -30,22 +30,24 @@ pub fn leave() -> ! {
     std::process::exit(0)
 }
 
-fn encode(deletes: &[Delete]) -> Vec<u8> {
+/// Texts of any content, one after another, each after its length.
+pub(crate) fn encode_texts(texts: &[&str]) -> Vec<u8> {
     let mut out = Vec::new();
-    for text in deletes.iter().flat_map(|d| [&d.book, &d.seen]) {
+    for text in texts {
         out.extend_from_slice(format!("{}\n", text.len()).as_bytes());
         out.extend_from_slice(text.as_bytes());
     }
     out
 }
 
-/// Reads what `encode` wrote. Anything cut short is an error, so a half-read card is never acted on.
-fn decode(mut from: impl BufRead) -> io::Result<Vec<Delete>> {
+/// Reads what `encode_texts` wrote. Anything cut short is an error, so a half-read card is never acted on.
+pub(crate) fn decode_texts(mut from: impl BufRead) -> io::Result<Vec<String>> {
     let bad = || io::Error::from(io::ErrorKind::InvalidData);
-    let mut text = || -> io::Result<Option<String>> {
+    let mut out = Vec::new();
+    loop {
         let mut line = String::new();
         if from.read_line(&mut line)? == 0 {
-            return Ok(None);
+            return Ok(out);
         }
         let len: u64 = line.trim_end().parse().map_err(|_| bad())?;
         let mut bytes = Vec::new();
@@ -53,11 +55,25 @@ fn decode(mut from: impl BufRead) -> io::Result<Vec<Delete>> {
         if bytes.len() as u64 != len {
             return Err(bad());
         }
-        String::from_utf8(bytes).map(Some).map_err(|_| bad())
-    };
+        out.push(String::from_utf8(bytes).map_err(|_| bad())?);
+    }
+}
+
+fn encode(deletes: &[Delete]) -> Vec<u8> {
+    let texts: Vec<&str> = deletes
+        .iter()
+        .flat_map(|d| [d.book.as_str(), &d.seen])
+        .collect();
+    encode_texts(&texts)
+}
+
+fn decode(from: impl BufRead) -> io::Result<Vec<Delete>> {
+    let mut texts = decode_texts(from)?.into_iter();
     let mut out = Vec::new();
-    while let Some(book) = text()? {
-        let seen = text()?.ok_or_else(bad)?;
+    while let Some(book) = texts.next() {
+        let seen = texts
+            .next()
+            .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidData))?;
         out.push(Delete { book, seen });
     }
     Ok(out)

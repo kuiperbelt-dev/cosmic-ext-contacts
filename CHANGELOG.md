@@ -26,7 +26,7 @@
   account's book unless you chose otherwise, and the last book chosen in the form is remembered.
 - Importing a file again no longer doubles your contacts: a contact that adds nothing to one already there, or to
   another in the file, is left out. The message after an import has **Undo**, which removes what it added and puts back
-  what it replaced. Contacts changed since the import are kept as they are, and the message says how many.
+  what it replaced. Contacts changed since the import are kept as they are, and the message says how many. An **Undo** cut off by closing the window is finished at the next start.
 - **Replace with the file's version** only writes over the same contact as before, never over someone with the same
   name, and keeps the picture, groups and notes the file does not have.
 

@@ -729,6 +729,31 @@ if want import-server; then
     imported 0 0 3 "importing again finds all three"
     stop_app
 
+    # Undo with the server not answering, and the window closed before the undo is done.
+    { vcard_with undo-1 "Nell Ashdown" nell; vcard_with undo-2 "Piet Varga" piet; } > "$VCF"
+    n0=$(count_cards rig-dav)
+    import_to_family
+    imported 2 0 0 "two to take back"
+    RPID=$(cd "$GUI_REPO" && ./tools/test-eds.sh ctl "$RIG" pids 2> /dev/null | awk '/radicale-open/ {print $2}' | head -1)
+    check "the open server's pid is known" test -n "$RPID"
+    kill -STOP "$RPID"
+    chord ctrl z
+    vdesk sh swaymsg kill > /dev/null 2>&1
+    ends_well "closing during an import's undo"
+    kill -CONT "$RPID"
+    sleep 2
+    check "nothing was removed yet" test "$(count_cards rig-dav)" = "$((n0 + 2))"
+    start_app
+    check "the next start finishes the undo" wait_for "$LOG" 'take back of 2 finished' 60
+    sleep 1
+    shotn 24b-undo-finished
+    check "both are gone" test "$(count_cards rig-dav)" = "$n0"
+    stop_app
+    start_app
+    sleep 3
+    check "and it is not done twice" bash -c "! grep -q 'take back of' '$LOG'"
+    stop_app
+
     i=0
     for n in "Ada Winslow" "Bruno Castellan" "Cleo Marchbanks" "Dorian Achterberg" "Edda Ravnsborg" "Felix Oduya" "Gwen Tarrant"; do
         i=$((i + 1)); vcard_with "refused-$i" "$n" "refused$i"

@@ -11,6 +11,8 @@
 - Names too long for the list end in an ellipsis.
 - **Person** and **Company** are no longer cut off in a narrow window.
 - About has a link to send feedback.
+- **Undo** and **Redo** keep a new contact's picture, and their messages say what they did. A contact that cannot
+  be brought back is kept as a draft.
 - The address book on this computer is called **This computer**. New contacts and imports go to your online
   account's book unless you chose otherwise, and the last book chosen in the form is remembered.
 - Importing a file again no longer doubles your contacts: people who are already there, or in the file twice, come in

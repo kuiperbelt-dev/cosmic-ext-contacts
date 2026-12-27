@@ -988,6 +988,7 @@ impl App {
             .retire(&mut self.toasts, |about| match about {
                 About::Delete(id) => ed.deletes.hides(id),
                 About::Form(n) => ed.can_take_back(*n, now),
+                About::Redo => ed.history.can_redo(),
                 About::Import(n) => ed
                     .history
                     .has_undo(|s| matches!(s, Step::Imported { seq, .. } if seq == n)),

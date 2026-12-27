@@ -7,6 +7,7 @@
 //! alone; saving over one moves it aside as `*.damaged-*`. A file in a format version this code does not know is
 //! reported as `UnknownVersion` and never moved or overwritten, so a newer program can still read it.
 
+use crate::Card;
 use crate::form::{LIST_KINDS, ListKind};
 use crate::photo::Picture;
 use std::fs;
@@ -72,6 +73,23 @@ pub struct Draft {
 }
 
 impl Draft {
+    /// The draft of a contact that is in no book, from its whole card with any picture inline, so that the card is
+    /// not lost when saving it failed.
+    pub fn of_new(book_uid: &str, card: &Card, state: DraftState) -> Draft {
+        let uid = card.contact().uid.clone();
+        let blank = format!("BEGIN:VCARD\r\nVERSION:3.0\r\nUID:{uid}\r\nEND:VCARD\r\n");
+        Draft {
+            book_uid: book_uid.to_string(),
+            contact_uid: uid,
+            state,
+            original: blank.into_bytes(),
+            picture: Picture::Absent,
+            picture_data: None,
+            edited: card.bytes().to_vec(),
+            origins: Origins::default(),
+        }
+    }
+
     /// The card as editing began.
     pub fn original(&self) -> &[u8] {
         &self.original

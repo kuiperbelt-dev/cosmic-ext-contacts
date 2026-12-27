@@ -17,6 +17,8 @@ pub enum About {
     Form(u64),
     /// An import, by the number its step has in the history.
     Import(u64),
+    /// Something undone that can be done again.
+    Redo,
 }
 
 #[derive(Default)]

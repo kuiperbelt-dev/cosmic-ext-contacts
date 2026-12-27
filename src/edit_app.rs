@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use contacts_core::{Card, ContactId, Draft, DraftState, Drafts, Edit, Field, repair};
+use contacts_core::{PhotoReader, Card, ContactId, Draft, DraftState, Drafts, Edit, Field, repair};
 use cosmic::app::Task;
 use cosmic::widget;
 use cosmic::widget::toaster::Toast;
@@ -111,6 +111,27 @@ pub enum Step {
         book: String,
         uids: Vec<String>,
     },
+}
+
+impl Step {
+    /// The step for a contact made here. Its text holds the picture itself: the file behind a link goes with the
+    /// card when it is deleted.
+    pub fn created(key: Key, name: String, card: &Card, reader: &dyn PhotoReader) -> Step {
+        let text = crate::share::card_text_as(card, reader, None);
+        Step::Created {
+            key,
+            name,
+            text: String::from_utf8_lossy(&text).into_owned(),
+        }
+    }
+
+    /// The name of the one contact the step is about.
+    pub fn name(&self) -> &str {
+        match self {
+            Step::Edit { name, .. } | Step::Created { name, .. } => name,
+            Step::Imported { .. } => "",
+        }
+    }
 }
 
 pub struct HistoryJob {
@@ -542,11 +563,7 @@ impl App {
         {
             let saved = Card::parse(text);
             let step = if s.is_new || s.force_new {
-                Step::Created {
-                    key: key.clone(),
-                    name: name.clone(),
-                    text: creatable_text(&saved, None),
-                }
+                Step::created(key.clone(), name.clone(), &saved, &read_link)
             } else {
                 Step::Edit {
                     key: key.clone(),
@@ -908,5 +925,36 @@ pub fn outcome_name(o: &SaveOutcome) -> &'static str {
         SaveOutcome::Unknown { .. } => "unknown",
         SaveOutcome::DraftOnly { .. } => "draft-only",
         SaveOutcome::Interrupted => "interrupted",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_contacts_step_keeps_the_picture_after_its_file_is_gone() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("face.jpg");
+        std::fs::write(&file, [0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).unwrap();
+        let card = Card::parse(&format!(
+            "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:u1\r\nFN:Ann Placeholder\r\nPHOTO;VALUE=uri:file://{}\r\nEND:VCARD\r\n",
+            file.display()
+        ));
+        let reader = |l: &str| std::fs::read(l.strip_prefix("file://")?).ok();
+        let step = Step::created(
+            ("b".into(), "u1".into()),
+            "Ann Placeholder".into(),
+            &card,
+            &reader,
+        );
+        std::fs::remove_file(&file).unwrap();
+        let Step::Created { text, .. } = step else {
+            panic!("not a created step");
+        };
+        assert_eq!(
+            Card::parse(&text).photo_bytes(),
+            Some(vec![0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])
+        );
     }
 }

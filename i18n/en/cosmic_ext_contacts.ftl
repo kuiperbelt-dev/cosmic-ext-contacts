@@ -264,6 +264,7 @@ menu-unsaved = Continue unsaved changes
 edit-no-label = No label
 notice-interrupted = The save was interrupted. Check this contact.
 menu-copy-vcard = Copy as vCard
+menu-email = Email
 menu-export = Export…
 share-copied = Copied { $name }'s card
 share-export-title = Export contact

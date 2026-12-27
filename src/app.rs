@@ -131,6 +131,7 @@ pub enum MenuAction {
     Undo,
     Redo,
     Unsaved,
+    Email,
     CopyVcard,
     Export,
     Accounts,
@@ -205,6 +206,8 @@ pub enum Message {
     ScrollCard(f32),
     Nav(Nav),
     Select(ContactId),
+    /// Selects a row for its right-click menu; a narrow window stays on the list.
+    Point(ContactId),
     Scrolled(Viewport),
     Letter(Heading),
     Key {
@@ -1071,6 +1074,15 @@ impl App {
                 self.after_selection();
                 return Task::batch([left, self.scroll_task(y)]);
             }
+            Message::Point(id) => {
+                let Some(left) = self.leave_edit() else {
+                    return Task::none();
+                };
+                self.state.select(id, false);
+                self.state.zone = Zone::List;
+                self.after_selection();
+                return left;
+            }
             Message::Scrolled(v) => {
                 self.state
                     .scrolled(v.absolute_offset().y, v.bounds().height);
@@ -1503,6 +1515,7 @@ impl App {
             MenuAction::Undo => self.on_edit(EditMsg::Undo),
             MenuAction::Redo => self.on_edit(EditMsg::Redo),
             MenuAction::Unsaved => self.on_edit(EditMsg::Reopen(None)),
+            MenuAction::Email => self.email_selected(),
             MenuAction::CopyVcard => self.copy_vcard(),
             MenuAction::Export => self.export_vcard(),
             MenuAction::Import => self.choose_import(),

@@ -3,11 +3,16 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use contacts_core::Contact;
 use cosmic::app::Task;
 use cosmic::widget::toaster::Toast;
 
+use crate::actions;
 use crate::app::{App, Message};
+use crate::card::ActionKind;
+use crate::edit_app::MenuId;
 use crate::fl;
+use crate::layout::Pane;
 use crate::share::{VcardClip, card_text, file_name, write_whole};
 
 #[derive(Clone, Debug)]
@@ -25,6 +30,23 @@ impl App {
             card_text(e.card(), &crate::edit_app::read_link),
             e.contact().display_name.clone(),
         ))
+    }
+
+    /// Writes to the selected contact. With several addresses and none preferred, the card asks which.
+    pub(crate) fn email_selected(&mut self) -> Task<Message> {
+        let Some(e) = self.state.selected_entry() else {
+            return Task::none();
+        };
+        let emails = &e.contact().emails;
+        if emails.len() > 1 && !emails.iter().any(|m| m.preferred) {
+            self.state.pane = Pane::Card;
+            self.ed.menu = Some(MenuId::Action(ActionKind::Mail));
+            return Task::none();
+        }
+        match Contact::primary(emails).and_then(|m| actions::mail(&m.value)) {
+            Some(launch) => self.launch(launch),
+            None => Task::none(),
+        }
     }
 
     pub(crate) fn copy_vcard(&mut self) -> Task<Message> {

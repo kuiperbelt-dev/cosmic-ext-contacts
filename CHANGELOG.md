@@ -39,6 +39,7 @@
 - In a narrow window the menu stays in the header while a contact is shown.
 - With several numbers or addresses and none marked preferred, **Call**, **Message** and **Email** ask which.
 - The empty page says how to get contacts in, with **Accounts…** and **Import…**.
+- A right click on a contact offers Edit, Email, Copy as vCard, Export and Delete. **Email** is also in the Edit menu.
 
 ## 0.2.1 (2026-12-26)
 

@@ -44,6 +44,7 @@ fn describe(a: &MenuAction) -> (Group, String) {
         A::Undo => (Contacts, fl!("menu-undo")),
         A::Redo => (Contacts, fl!("menu-redo")),
         A::Unsaved => (Contacts, fl!("menu-unsaved")),
+        A::Email => (Contacts, fl!("menu-email")),
         A::CopyVcard => (Contacts, fl!("menu-copy-vcard")),
         A::Export => (Contacts, fl!("menu-export")),
         A::Import => (Contacts, fl!("menu-import")),

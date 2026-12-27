@@ -84,6 +84,9 @@ pub fn header_start(app: &App) -> Vec<Element<'_, Message>> {
     let idle = app.ed.session.is_none();
     // Copy and Export share the saved card, so they need a selected contact.
     let has_card = st.selected_entry().is_some();
+    let has_email = st
+        .selected_entry()
+        .is_some_and(|e| !e.contact().emails.is_empty());
     let can_change = idle
         && st.selected_entry().is_some_and(|e| {
             let writable = st.book(&e.id().book).map(|b| b.book.writable);
@@ -115,6 +118,7 @@ pub fn header_start(app: &App) -> Vec<Element<'_, Message>> {
         Item::Divider,
         when(can_change, fl!("menu-edit"), MenuAction::Edit),
         when(can_save, fl!("menu-save"), MenuAction::Save),
+        when(has_email, fl!("menu-email"), MenuAction::Email),
         when(has_card, fl!("menu-copy-vcard"), MenuAction::CopyVcard),
         when(can_change, fl!("menu-delete"), MenuAction::Delete),
     ];
@@ -739,10 +743,10 @@ fn rows(app: &App) -> Element<'_, Message> {
                 .into(),
         );
     }
-    cosmic::iced::widget::stack(layers)
+    let list = cosmic::iced::widget::stack(layers)
         .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
+        .height(Length::Fill);
+    with_row_menu(app, list.into())
 }
 
 /// Secondary text: the theme's mid-neutral.
@@ -905,6 +909,40 @@ fn name_title<'a>(
         .into()
 }
 
+/// The list with the right-click menu of the selected contact; a right press on a row selects it first. The menu
+/// is around the whole list because inside the scrollable the pointer's place is off by the scroll.
+fn with_row_menu<'a>(app: &'a App, list: Element<'a, Message>) -> Element<'a, Message> {
+    let items = app.state.selected_entry().map(|e| {
+        let writable = app.state.book(&e.id().book).map(|b| b.book.writable);
+        let can_change = crate::decide::can_edit(writable, e.contact().kind);
+        let item = |can: bool, label: String, action: MenuAction| {
+            if can {
+                Item::Button(label, None, action)
+            } else {
+                Item::ButtonDisabled(label, None, action)
+            }
+        };
+        widget::menu::items(
+            app.keybinds_ref(),
+            vec![
+                item(can_change, fl!("menu-edit"), MenuAction::Edit),
+                item(
+                    !e.contact().emails.is_empty(),
+                    fl!("menu-email"),
+                    MenuAction::Email,
+                ),
+                item(true, fl!("menu-copy-vcard"), MenuAction::CopyVcard),
+                item(true, fl!("menu-export"), MenuAction::Export),
+                Item::Divider,
+                item(can_change, fl!("menu-delete"), MenuAction::Delete),
+            ],
+        )
+    });
+    widget::context_menu(list, items)
+        .on_surface_action(Message::Surface)
+        .into()
+}
+
 fn contact_row<'a>(app: &'a App, id: &ContactId, separator: bool) -> Element<'a, Message> {
     let st = &app.state;
     let sp = theme::spacing();
@@ -976,6 +1014,7 @@ fn contact_row<'a>(app: &'a App, id: &ContactId, separator: bool) -> Element<'a,
         .class(row_button(selected))
         .selected(selected)
         .on_press(Message::Select(id.clone()));
+    let button = widget::mouse_area(button).on_right_press(Message::Point(id.clone()));
     // The line under a row starts at the name, under the picture's right edge.
     let line: Element<'a, Message> = if separator {
         container(widget::space::vertical().height(SEPARATOR_H))

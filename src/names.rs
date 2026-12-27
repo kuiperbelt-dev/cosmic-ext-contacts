@@ -233,6 +233,14 @@ pub fn subtitle(c: &Contact) -> Subtitle {
     }
 }
 
+/// A name cut to `chars` characters for a message or menu.
+pub fn shortened(name: &str, chars: usize) -> String {
+    match name.char_indices().nth(chars) {
+        Some((cut, _)) => format!("{}…", name[..cut].trim_end()),
+        None => name.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

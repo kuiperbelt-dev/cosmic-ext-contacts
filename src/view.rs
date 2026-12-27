@@ -1,6 +1,6 @@
 //! The widgets: header, sidebar, list, card and settings, built from `App`'s state.
 
-use contacts_core::{ContactId, Heading, Kind};
+use contacts_core::{DraftState, ContactId, Heading, Kind};
 use cosmic::iced::advanced::text::{Ellipsize, EllipsizeHeightLimit};
 use cosmic::iced::core::text::Wrapping;
 use cosmic::iced::{Alignment, Length};
@@ -15,6 +15,7 @@ use crate::actions::Launch;
 use crate::app::{App, CARD_PHOTO, MenuAction, Message, ROW_PHOTO};
 use crate::card::{ActionKind, Field, FieldKind};
 use crate::edit_app::EditMsg;
+use crate::edit_host::Next;
 use crate::fl;
 use crate::form_row::{caption, field, notes_text, top_text};
 use crate::layout::{
@@ -29,6 +30,30 @@ use crate::state::{ListView, Nav};
 const MENU_WIDTH: u16 = 320;
 
 // ---- header
+
+/// The longest name in an Undo or Redo entry.
+const MENU_NAME: usize = 20;
+
+fn undo_label(next: Option<Next>) -> String {
+    let short = |n: String| names::shortened(&n, MENU_NAME);
+    match next {
+        None => fl!("menu-undo"),
+        Some(Next::Form) => fl!("menu-undo-form"),
+        Some(Next::Delete(n)) => fl!("menu-undo-delete", name = short(n)),
+        Some(Next::Change(n)) => fl!("menu-undo-change", name = short(n)),
+        Some(Next::Add(n)) => fl!("menu-undo-add", name = short(n)),
+        Some(Next::Import) => fl!("menu-undo-import"),
+    }
+}
+
+fn redo_label(next: Option<Next>) -> String {
+    let short = |n: String| names::shortened(&n, MENU_NAME);
+    match next {
+        Some(Next::Change(n)) => fl!("menu-redo-change", name = short(n)),
+        Some(Next::Add(n)) => fl!("menu-redo-add", name = short(n)),
+        _ => fl!("menu-redo"),
+    }
+}
 
 pub fn header_start(app: &App) -> Vec<Element<'_, Message>> {
     let st = &app.state;
@@ -47,35 +72,54 @@ pub fn header_start(app: &App) -> Vec<Element<'_, Message>> {
                 .into(),
         );
     }
-    // Copy and Export share the saved card, so they need a selected contact.
-    let has_card = st.selected_entry().is_some();
-    let share = |label: String, action: MenuAction| {
-        if has_card {
+    // An entry that can do nothing now is gray.
+    let when = |can: bool, label: String, action: MenuAction| {
+        if can {
             Item::Button(label, None, action)
         } else {
             Item::ButtonDisabled(label, None, action)
         }
     };
+    let idle = app.ed.session.is_none();
+    // Copy and Export share the saved card, so they need a selected contact.
+    let has_card = st.selected_entry().is_some();
+    let can_change = idle
+        && st.selected_entry().is_some_and(|e| {
+            let writable = st.book(&e.id().book).map(|b| b.book.writable);
+            crate::decide::can_edit(writable, e.contact().kind)
+        });
+    let can_save = app
+        .ed
+        .session
+        .as_ref()
+        .is_some_and(|s| !s.saving && !s.problem());
+    let drafts = app
+        .ed
+        .index
+        .values()
+        .any(|s| !matches!(s, DraftState::WaitingToSync));
+    let undo = app.ed.next_undo(std::time::Instant::now());
+    let redo = app.ed.next_redo();
     let file = vec![
-        Item::Button(fl!("menu-new"), None, MenuAction::NewContact),
-        Item::Button(fl!("menu-unsaved"), None, MenuAction::Unsaved),
+        when(idle, fl!("menu-new"), MenuAction::NewContact),
+        when(idle && drafts, fl!("menu-unsaved"), MenuAction::Unsaved),
         Item::Divider,
-        Item::Button(fl!("menu-import"), None, MenuAction::Import),
-        share(fl!("menu-export"), MenuAction::Export),
+        when(idle, fl!("menu-import"), MenuAction::Import),
+        when(has_card, fl!("menu-export"), MenuAction::Export),
         Item::Button(fl!("menu-accounts"), None, MenuAction::Accounts),
         Item::Divider,
         Item::Button(fl!("menu-quit"), None, MenuAction::Quit),
     ];
     let edit = vec![
-        Item::Button(fl!("menu-undo"), None, MenuAction::Undo),
-        Item::Button(fl!("menu-redo"), None, MenuAction::Redo),
+        when(undo.is_some(), undo_label(undo), MenuAction::Undo),
+        when(redo.is_some(), redo_label(redo), MenuAction::Redo),
         Item::Divider,
         Item::Button(fl!("menu-search"), None, MenuAction::Find),
         Item::Divider,
-        Item::Button(fl!("menu-edit"), None, MenuAction::Edit),
-        Item::Button(fl!("menu-save"), None, MenuAction::Save),
-        share(fl!("menu-copy-vcard"), MenuAction::CopyVcard),
-        Item::Button(fl!("menu-delete"), None, MenuAction::Delete),
+        when(can_change, fl!("menu-edit"), MenuAction::Edit),
+        when(can_save, fl!("menu-save"), MenuAction::Save),
+        when(has_card, fl!("menu-copy-vcard"), MenuAction::CopyVcard),
+        when(can_change, fl!("menu-delete"), MenuAction::Delete),
     ];
     let view = vec![
         Item::CheckBox(

@@ -80,6 +80,25 @@ impl EditHost {
     }
 }
 
+/// What Ctrl+Z or Ctrl+Shift+Z does now, for the menu to name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Next {
+    /// The form that was just closed comes back.
+    Form,
+    Delete(String),
+    Change(String),
+    Add(String),
+    Import,
+}
+
+fn of_step(s: &Step) -> Next {
+    match s {
+        Step::Edit { name, .. } => Next::Change(name.clone()),
+        Step::Created { name, .. } => Next::Add(name.clone()),
+        Step::Imported { .. } => Next::Import,
+    }
+}
+
 /// A form closed with changes, for as long as its toast offers Undo.
 pub struct Aside {
     pub session: Session,
@@ -92,6 +111,27 @@ pub struct Aside {
 }
 
 impl EditHost {
+    /// What undo takes back first: nothing while a form is open or an undo is still being saved.
+    pub fn next_undo(&self, now: Instant) -> Option<Next> {
+        if self.session.is_some() || self.history_job.is_some() {
+            return None;
+        }
+        if self.aside.as_ref().is_some_and(|a| a.latest && now < a.until) {
+            return Some(Next::Form);
+        }
+        if let Some(seen) = self.deletes.latest_data() {
+            return Some(Next::Delete(seen.name.clone()));
+        }
+        self.history.next_undo().map(of_step)
+    }
+
+    pub fn next_redo(&self) -> Option<Next> {
+        if self.session.is_some() || self.history_job.is_some() {
+            return None;
+        }
+        self.history.next_redo().map(of_step)
+    }
+
     /// Closes the open form. `keep` leaves its changes on disk as a draft; otherwise they are discarded. Returns
     /// the number to take them back with for `wait`, or `None` when there was nothing to lose.
     pub fn set_aside(&mut self, keep: bool, now: Instant, wait: Duration) -> Option<u64> {
@@ -489,4 +529,33 @@ mod tests {
             "a tick is already queued"
         );
     }
+
+    #[test]
+    fn undo_names_what_it_takes_back_next() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut host = EditHost::in_dir(dir.path().to_path_buf());
+        let now = Instant::now();
+        let seen = |name: &str| Seen {
+            text: String::new(),
+            name: name.into(),
+        };
+        assert_eq!(host.next_undo(now), None);
+        host.history.record(Step::Imported {
+            seq: 1,
+            book: "b".into(),
+            uids: vec!["u".into()],
+        });
+        assert_eq!(host.next_undo(now), Some(Next::Import));
+        assert_eq!(host.next_redo(), None);
+        // A waiting delete is taken back before anything saved.
+        let id = contacts_core::ContactId::new("b", "u1");
+        host.deletes.start(id, seen("Ann Placeholder"), now);
+        assert_eq!(
+            host.next_undo(now),
+            Some(Next::Delete("Ann Placeholder".into()))
+        );
+        host.open(Session::create("b"));
+        assert_eq!(host.next_undo(now), None, "the form owns Ctrl+Z");
+    }
+
 }

@@ -160,10 +160,7 @@ fn after_save(o: &SaveOutcome, waits: u32, can_rename: bool) -> After {
 
 /// The first names, separated by commas, and how many more there are.
 fn first_names(names: &[String]) -> (String, usize) {
-    let short = |n: &String| match n.char_indices().nth(NAME_CHARS) {
-        Some((cut, _)) => format!("{}…", n[..cut].trim_end()),
-        None => n.clone(),
-    };
+    let short = |n: &String| crate::names::shortened(n, NAME_CHARS);
     let shown: Vec<_> = names.iter().take(NAMED).map(short).collect();
     (shown.join(", "), names.len().saturating_sub(NAMED))
 }

@@ -11,6 +11,7 @@
 - Names too long for the list end in an ellipsis.
 - **Person** and **Company** are no longer cut off in a narrow window.
 - About has a link to send feedback.
+- Menu entries that can do nothing are gray, and **Undo** and **Redo** say what they will take back.
 - Deleting while offline is refused at once, instead of saying **Deleted** and bringing the contact back later.
 - **Undo** and **Redo** keep a new contact's picture, and their messages say what they did. A contact that cannot
   be brought back is kept as a draft.

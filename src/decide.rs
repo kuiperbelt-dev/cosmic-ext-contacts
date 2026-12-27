@@ -356,6 +356,15 @@ impl<T> History<T> {
         self.undo.iter().any(pick)
     }
 
+    /// The step the next undo takes.
+    pub fn next_undo(&self) -> Option<&T> {
+        self.undo.last()
+    }
+
+    pub fn next_redo(&self) -> Option<&T> {
+        self.redo.last()
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
@@ -407,6 +416,11 @@ impl<T: Clone> DeleteQueue<T> {
     pub fn undo(&mut self, id: &ContactId) -> Option<T> {
         let i = self.items.iter().position(|p| &p.id == id)?;
         Some(self.items.remove(i).data)
+    }
+
+    /// What was kept with the delete that `latest` names.
+    pub fn latest_data(&self) -> Option<&T> {
+        self.items.last().map(|p| &p.data)
     }
 
     /// The most recent pending delete, for the toast's Undo and Ctrl+Z.

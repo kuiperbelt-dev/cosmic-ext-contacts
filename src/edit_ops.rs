@@ -8,7 +8,9 @@ use eds::{DeleteOutcome, SaveOutcome, TakenBack};
 
 use crate::app::{App, Message};
 use crate::decide::{AfterDelete, DELETE_WAIT, Why, after_delete, can_edit, delete_refused};
-use crate::edit_app::{EditMsg, HistoryJob, Seen, Step, await_save, matcher_for, read_link};
+use crate::edit_app::{
+    EditMsg, HistoryJob, Key, Seen, Step, await_save, key_of, matcher_for, read_link,
+};
 use crate::fl;
 use crate::import_undo::Unfinished;
 use crate::leave::{Delete, hand_over, leave};
@@ -46,9 +48,11 @@ impl App {
             return Task::none();
         }
         let name = crate::names::display_name(e.contact(), self.state.config.name_order);
+        let whole = crate::share::card_text_as(e.card(), &read_link, None);
         let seen = Seen {
             text: text_of(e.card()),
             name: name.clone(),
+            whole: String::from_utf8_lossy(&whole).into_owned(),
         };
         if let Some(refused) = self.refuse_delete(&id.book) {
             return refused;
@@ -114,9 +118,22 @@ impl App {
             crate::clock(),
             delete_name(&o)
         );
-        self.ed.deletes.answered(&id);
+        let seen = self.ed.deletes.answered(&id);
         match after_delete(&o) {
-            AfterDelete::Gone => Task::none(),
+            AfterDelete::Gone => {
+                // Ctrl+Z goes on bringing it back after the message is gone.
+                if let Some(seen) = seen
+                    && matches!(o, DeleteOutcome::Deleted)
+                {
+                    self.ed.history.record(Step::Created {
+                        key: key_of(&id),
+                        name: seen.name,
+                        text: seen.whole,
+                        gone: true,
+                    });
+                }
+                Task::none()
+            }
             AfterDelete::Back(why) => {
                 let y = self.state.unhide(&id);
                 self.want_photos();
@@ -256,13 +273,24 @@ impl App {
                 let rx = self.eds.save(save);
                 await_save(rx, move |o| Message::Edit(EditMsg::HistoryDone(seq, o)))
             }
-            Step::Created { key, name, text } => {
-                if redo {
+            Step::Created {
+                key,
+                name,
+                text,
+                gone,
+            } => {
+                let step = Step::Created {
+                    key: key.clone(),
+                    name: name.clone(),
+                    text: text.clone(),
+                    gone,
+                };
+                if redo != gone {
                     let uid = key.1.clone();
                     let save = eds::Save {
                         book: key.0.clone(),
                         original: None,
-                        edited: text.clone(),
+                        edited: text,
                         matcher: std::sync::Arc::new(move |_i, stored| {
                             Card::parse(stored).contact().uid == uid
                         }),
@@ -270,7 +298,7 @@ impl App {
                     self.ed.history_job = Some(HistoryJob {
                         seq,
                         redo,
-                        step: Step::Created { key, name, text },
+                        step,
                         edit: None,
                         seen: None,
                     });
@@ -280,15 +308,15 @@ impl App {
                 let id = ContactId::new(&key.0, &key.1);
                 let Some(current) = self.state.directory().get(&id).map(|e| e.card().clone())
                 else {
-                    self.restore_step(redo, Step::Created { key, name, text });
+                    self.restore_step(redo, step);
                     return self.toast(fl!("history-gone"), 4);
                 };
                 if let Some(refused) = self.refuse_delete(&key.0) {
-                    self.restore_step(redo, Step::Created { key, name, text });
+                    self.restore_step(redo, step);
                     return refused;
                 }
                 // Read the picture now: its file is gone once the card is.
-                let step = Step::created(key.clone(), name, &current, &read_link);
+                let step = made_again(key.clone(), name, &current, gone);
                 let seen = text_of(&current);
                 let rx = self.eds.delete(&key.0, &seen);
                 self.ed.history_job = Some(HistoryJob {
@@ -317,7 +345,10 @@ impl App {
         );
         let (SaveOutcome::Saved { card } | SaveOutcome::WaitingToSync { card }) = o else {
             // A contact that could not be made again stays as a draft, which holds all of it.
-            if let Step::Created { key, name, text } = job.step {
+            if let Step::Created {
+                key, name, text, ..
+            } = job.step
+            {
                 let draft = Draft::of_new(&key.0, &Card::parse(&text), DraftState::Failed);
                 self.ed.index.insert(key, DraftState::Failed);
                 self.ed.writer.write(draft);
@@ -338,7 +369,12 @@ impl App {
                 name,
                 undo: edit.undo(&saved, &read_link),
             },
-            (Step::Created { key, name, .. }, _) => Step::created(key, name, &saved, &read_link),
+            (
+                Step::Created {
+                    key, name, gone, ..
+                },
+                _,
+            ) => made_again(key, name, &saved, gone),
             (step, _) => step,
         };
         let name = reverse.name().to_string();
@@ -376,9 +412,16 @@ impl App {
         let done = matches!(o, DeleteOutcome::Deleted | DeleteOutcome::AlreadyGone);
         let name = job.step.name().to_string();
         if done {
-            self.ed.history.done_undo(job.step);
+            if job.redo {
+                self.ed.history.done_redo(job.step);
+            } else {
+                self.ed.history.done_undo(job.step);
+            }
             // The person removed it, so the card pane need not say it is gone.
             self.state.clear_selection_note();
+            if job.redo {
+                return self.toast(fl!("toast-removed", name = name), 4);
+            }
             let toast = self.undo_toasts.toast(
                 About::Redo,
                 fl!("toast-removed", name = name),
@@ -485,6 +528,15 @@ impl App {
     }
 }
 
+/// The step for a contact that was removed or made again, with the card as it is now.
+fn made_again(key: Key, name: String, card: &Card, gone: bool) -> Step {
+    let mut step = Step::created(key, name, card, &read_link);
+    if let Step::Created { gone: g, .. } = &mut step {
+        *g = gone;
+    }
+    step
+}
+
 /// The number of no import of this run: its undo was begun by the run before.
 const LEFT_OVER: u64 = 0;
 
@@ -518,11 +570,11 @@ fn taken_back_text(t: &eds::Tally) -> String {
 fn uncreating(job: &HistoryJob) -> Option<Delete> {
     match job {
         HistoryJob {
-            redo: false,
-            step: Step::Created { key, .. },
+            redo,
+            step: Step::Created { key, gone, .. },
             seen: Some(seen),
             ..
-        } => Some(Delete {
+        } if redo == gone => Some(Delete {
             book: key.0.clone(),
             seen: seen.clone(),
         }),

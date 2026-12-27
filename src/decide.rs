@@ -459,9 +459,10 @@ impl<T: Clone> DeleteQueue<T> {
         due
     }
 
-    /// The answer to a sent delete arrived.
-    pub fn answered(&mut self, id: &ContactId) {
-        self.sent.retain(|p| &p.id != id);
+    /// The answer to a sent delete arrived. Returns what was kept with it.
+    pub fn answered(&mut self, id: &ContactId) -> Option<T> {
+        let i = self.sent.iter().position(|p| &p.id == id)?;
+        Some(self.sent.remove(i).data)
     }
 
     /// Takes every delete that has no answer yet, sent or not, for a closing window.

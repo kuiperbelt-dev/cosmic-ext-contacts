@@ -107,7 +107,10 @@ pub enum Next {
 fn of_step(s: &Step) -> Next {
     match s {
         Step::Edit { name, .. } => Next::Change(name.clone()),
-        Step::Created { name, .. } => Next::Add(name.clone()),
+        Step::Created {
+            name, gone: false, ..
+        } => Next::Add(name.clone()),
+        Step::Created { name, .. } => Next::Delete(name.clone()),
         Step::Imported { .. } => Next::Import,
     }
 }
@@ -556,6 +559,7 @@ mod tests {
         let seen = |name: &str| Seen {
             text: String::new(),
             name: name.into(),
+            whole: String::new(),
         };
         assert_eq!(host.next_undo(now), None);
         host.history.record(Step::Imported {
@@ -569,6 +573,22 @@ mod tests {
         // A waiting delete is taken back before anything saved.
         let id = contacts_core::ContactId::new("b", "u1");
         host.deletes.start(id, seen("Ann Placeholder"), now);
+        assert_eq!(
+            host.next_undo(now),
+            Some(Next::Delete("Ann Placeholder".into()))
+        );
+        // One that has been carried out stays something to take back.
+        host.deletes.take_due(now + Duration::from_secs(60));
+        let kept = host
+            .deletes
+            .answered(&contacts_core::ContactId::new("b", "u1"));
+        assert_eq!(kept.map(|s| s.name), Some("Ann Placeholder".into()));
+        host.history.record(Step::Created {
+            key: ("b".into(), "u1".into()),
+            name: "Ann Placeholder".into(),
+            text: String::new(),
+            gone: true,
+        });
         assert_eq!(
             host.next_undo(now),
             Some(Next::Delete("Ann Placeholder".into()))

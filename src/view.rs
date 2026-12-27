@@ -51,6 +51,7 @@ fn redo_label(next: Option<Next>) -> String {
     match next {
         Some(Next::Change(n)) => fl!("menu-redo-change", name = short(n)),
         Some(Next::Add(n)) => fl!("menu-redo-add", name = short(n)),
+        Some(Next::Delete(n)) => fl!("menu-redo-delete", name = short(n)),
         _ => fl!("menu-redo"),
     }
 }

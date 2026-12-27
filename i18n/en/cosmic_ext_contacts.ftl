@@ -142,6 +142,7 @@ menu-undo-add = Undo adding { $name }
 menu-undo-import = Undo import
 menu-redo-change = Redo changes to { $name }
 menu-redo-add = Redo adding { $name }
+menu-redo-delete = Redo delete { $name }
 new-contact = New
 edit-button = Edit
 delete-button = Delete

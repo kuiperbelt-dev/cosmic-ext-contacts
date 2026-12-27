@@ -106,11 +106,13 @@ pub enum Step {
         name: String,
         undo: contacts_core::Undo,
     },
-    /// A contact made here: undo deletes it, redo makes it again from this text.
+    /// A contact made here: undo deletes it, redo makes it again from this text. With `gone` it is a contact
+    /// deleted here, and it is the other way around.
     Created {
         key: Key,
         name: String,
         text: String,
+        gone: bool,
     },
     /// What one import wrote: undo takes it back.
     Imported {
@@ -131,6 +133,7 @@ impl Step {
             key,
             name,
             text: String::from_utf8_lossy(&text).into_owned(),
+            gone: false,
         }
     }
 
@@ -158,6 +161,8 @@ pub struct HistoryJob {
 pub struct Seen {
     pub text: String,
     pub name: String,
+    /// The card with its picture inside, to make it again from once the delete took the picture's file.
+    pub whole: String,
 }
 
 pub fn read_link(l: &str) -> Option<Vec<u8>> {

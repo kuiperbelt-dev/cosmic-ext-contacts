@@ -253,7 +253,7 @@ fn moving_the_selection_scrolls_it_into_view() {
 fn long_list() -> State {
     let mut s = State::new(Config::default(), 1080.0);
     let many: Vec<String> = (0..200)
-        .map(|i| card(&format!("u{i:03}"), "Mmm", &format!("Name{i:03}"), ""))
+        .map(|i| card(&format!("u{i:03}"), &format!("Name{i:03}"), "Mmm", ""))
         .collect();
     s.apply_events([
         Event::Available,

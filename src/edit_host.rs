@@ -15,6 +15,8 @@ use crate::editor::{Op, Session};
 use crate::import_undo::Unfinished;
 
 pub struct EditHost {
+    /// Who is selected again once the open form has saved; empty for the contact it saved.
+    pub return_to: Option<contacts_core::ContactId>,
     pub session: Option<Session>,
     pub writer: DraftWriter,
     pub dir: std::path::PathBuf,
@@ -54,6 +56,7 @@ impl EditHost {
     /// A host whose drafts live in `dir`.
     pub fn in_dir(dir: std::path::PathBuf) -> EditHost {
         EditHost {
+            return_to: None,
             session: None,
             writer: DraftWriter::start(dir.clone()),
             undo_left: crate::import_undo::left(&dir),
@@ -218,6 +221,7 @@ impl EditHost {
 
     /// Opens `s`. Returns when the draft timer has to look at it, if `s` holds a change not yet written.
     pub fn open(&mut self, mut s: Session) -> Option<Instant> {
+        self.return_to = None;
         // A new form on the same card replaces what was set aside: Undo would write over it.
         if self
             .aside

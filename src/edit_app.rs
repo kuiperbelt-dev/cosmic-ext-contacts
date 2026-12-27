@@ -50,8 +50,10 @@ pub enum EditMsg {
     Cancel,
     /// The Discard button of a form whose card is gone.
     Discard,
-    /// Undo on the toast of a closed form, with the number it was set aside under.
+    /// Undo on the toast of a discarded form, with the number it was set aside under.
     TakeBack(u64),
+    /// Save on the message of a form that was left, with the same number.
+    SaveAside(u64),
     /// Opens the list of a control, or closes the open one.
     Menu(Option<MenuId>),
     NewBook(String),
@@ -255,10 +257,32 @@ impl App {
     /// Closes the form and, when it held changes, offers Undo.
     fn set_aside(&mut self, keep: bool) -> Task<Message> {
         match self.ed.set_aside(keep, Instant::now(), DELETE_WAIT) {
-            Some(n) if keep => self.undo_toast(fl!("toast-draft-kept"), n),
+            Some(n) if keep => self.not_saved_toast(n),
             Some(n) => self.undo_toast(fl!("toast-discarded"), n),
             None => Task::none(),
         }
+    }
+
+    /// Says that the form just left was not saved, with Save.
+    fn not_saved_toast(&mut self, n: u64) -> Task<Message> {
+        let toast = self.undo_toasts.toast(
+            About::Form(n),
+            fl!("toast-not-saved"),
+            fl!("menu-save"),
+            Message::Edit(EditMsg::SaveAside(n)),
+            DELETE_WAIT,
+        );
+        self.toasts.push(toast).map(cosmic::Action::App)
+    }
+
+    /// Save on that message: the form comes back and saves. The person it was left for stays selected.
+    fn save_aside(&mut self, n: u64) -> Task<Message> {
+        let selected = self.state.selected().cloned();
+        let Some(opened) = self.take_back(Some(n)) else {
+            return Task::none();
+        };
+        self.ed.return_to = selected;
+        Task::batch([opened, self.done()])
     }
 
     fn undo_toast(&mut self, text: String, n: u64) -> Task<Message> {
@@ -621,7 +645,12 @@ impl App {
             .map(|t| Card::parse(t).contact().uid.clone())
             .filter(|u| !u.is_empty())
             .unwrap_or_else(|| key.1.clone());
-        let id = ContactId::new(&key.0, &uid);
+        let mut id = ContactId::new(&key.0, &uid);
+        if let Some(back) = self.ed.return_to.take()
+            && self.state.directory().get(&back).is_some()
+        {
+            id = back;
+        }
         let show = if self.state.directory().get(&id).is_some() {
             self.state.select(id, true);
             Task::none()
@@ -891,6 +920,7 @@ impl App {
             EditMsg::Cancel => self.cancel(),
             EditMsg::Discard => self.set_aside(false),
             EditMsg::TakeBack(n) => self.take_back(Some(n)).unwrap_or_else(Task::none),
+            EditMsg::SaveAside(n) => self.save_aside(n),
             EditMsg::Menu(m) => {
                 self.ed.menu = m;
                 Task::none()

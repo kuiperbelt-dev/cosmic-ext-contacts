@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <component type="desktop-application">
-  <id>io.github.prestonbrown.cosmic_ext_contacts</id>
+  <id>dev.kuiperbelt.Contacts</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
 
@@ -28,28 +28,28 @@
     </ul>
   </description>
 
-  <launchable type="desktop-id">io.github.prestonbrown.cosmic_ext_contacts.desktop</launchable>
+  <launchable type="desktop-id">dev.kuiperbelt.Contacts.desktop</launchable>
 
-  <url type="homepage">https://github.com/prestonbrown/cosmic-ext-contacts</url>
-  <url type="bugtracker">https://github.com/prestonbrown/cosmic-ext-contacts/issues</url>
-  <url type="vcs-browser">https://github.com/prestonbrown/cosmic-ext-contacts</url>
+  <url type="homepage">https://github.com/kuiperbelt-dev/cosmic-ext-contacts</url>
+  <url type="bugtracker">https://github.com/kuiperbelt-dev/cosmic-ext-contacts/issues</url>
+  <url type="vcs-browser">https://github.com/kuiperbelt-dev/cosmic-ext-contacts</url>
 
   <screenshots>
     <screenshot type="default">
       <caption>The contact list and a contact card</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-contacts/main/docs/images/list.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-contacts/main/docs/images/list.png</image>
     </screenshot>
     <screenshot>
       <caption>Editing a contact</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-contacts/main/docs/images/edit.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-contacts/main/docs/images/edit.png</image>
     </screenshot>
     <screenshot>
       <caption>Importing a vCard file</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-contacts/main/docs/images/import.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-contacts/main/docs/images/import.png</image>
     </screenshot>
     <screenshot>
       <caption>A narrow window shows one pane at a time</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-contacts/main/docs/images/narrow.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-contacts/main/docs/images/narrow.png</image>
     </screenshot>
   </screenshots>
 
@@ -63,7 +63,11 @@
     <control>pointing</control>
   </supports>
 
+  <replaces>
+    <id>io.github.prestonbrown.cosmic_ext_contacts</id>
+  </replaces>
   <provides>
+    <id>io.github.prestonbrown.cosmic_ext_contacts</id>
     <binary>cosmic-ext-contacts</binary>
   </provides>
 
@@ -76,6 +80,7 @@
           <li>In a narrow window the search is a magnifier in the header</li>
           <li>Search… is in the Edit menu</li>
           <li>About has a link to send feedback</li>
+          <li>A new icon. Settings and a dock pin come along</li>
         </ul>
       </description>
     </release>

@@ -4,7 +4,7 @@ version = "0.2.2"
 edition = "2024"
 license = "GPL-3.0-or-later"
 description = "Contacts app for the COSMIC desktop"
-repository = "https://github.com/prestonbrown/cosmic-ext-contacts"
+repository = "https://github.com/kuiperbelt-dev/cosmic-ext-contacts"
 
 [workspace]
 members = [".", "crates/contacts-core", "crates/eds", "crates/cosmic-keylabel"]
@@ -19,6 +19,8 @@ account-bar = { path = "vendor/account-bar" }
 # Menus, drawer, sidebar, search box and empty page, the same in every app (vendor/README.md).
 cosmic-ext-parts = { path = "vendor/cosmic-ext-parts" }
 cosmic-keylabel = { path = "crates/cosmic-keylabel" }
+# Takes the settings along from the earlier app ID.
+cosmic-ext-new-id = { path = "vendor/cosmic-ext-parts/new-id" }
 # Software renderer only: the GPU renderer starts later and uses more memory (docs/DESIGN.md).
 libcosmic = { git = "https://github.com/pop-os/libcosmic.git", default-features = false, features = ["winit", "wayland", "tokio", "multi-window", "desktop", "desktop-systemd-scope", "single-instance", "xdg-portal", "about"] }
 futures = "0.3"

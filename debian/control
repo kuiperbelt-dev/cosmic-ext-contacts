@@ -9,9 +9,9 @@ Build-Depends:
     pkg-config,
     rust-all,
 Standards-Version: 4.6.2
-Homepage: https://github.com/prestonbrown/cosmic-ext-contacts
-Vcs-Browser: https://github.com/prestonbrown/cosmic-ext-contacts
-Vcs-Git: https://github.com/prestonbrown/cosmic-ext-contacts.git
+Homepage: https://github.com/kuiperbelt-dev/cosmic-ext-contacts
+Vcs-Browser: https://github.com/kuiperbelt-dev/cosmic-ext-contacts
+Vcs-Git: https://github.com/kuiperbelt-dev/cosmic-ext-contacts.git
 Rules-Requires-Root: no
 
 Package: cosmic-ext-contacts

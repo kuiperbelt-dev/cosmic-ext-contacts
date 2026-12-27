@@ -24,7 +24,7 @@ Evolution Data Server (EDS) holds for your online accounts and on this computer.
 
 On Ubuntu 24.04, Debian 13 or another system that uses .deb packages, download
 `cosmic-ext-contacts_0.2.1_amd64.deb` from the
-[releases page](https://github.com/prestonbrown/cosmic-ext-contacts/releases) and install it:
+[releases page](https://github.com/kuiperbelt-dev/cosmic-ext-contacts/releases) and install it:
 
 ```sh
 sudo apt install ./cosmic-ext-contacts_0.2.1_amd64.deb
@@ -55,7 +55,7 @@ The most used ones. Ctrl+? in the app lists all of them.
 Contacts belong to EDS, which other apps such as Evolution and GNOME Contacts share. EDS keeps them under
 `~/.local/share/evolution/` and `~/.cache/evolution/`. The app adds:
 
-- settings in `~/.config/cosmic/io.github.prestonbrown.cosmic_ext_contacts/`
+- settings in `~/.config/cosmic/dev.kuiperbelt.Contacts/`
 - drafts of unsaved changes in `~/.local/state/cosmic-ext-contacts/drafts/`
 - copies of cards an import replaced, as `~/.local/state/cosmic-ext-contacts/replaced-*.vcf`
 

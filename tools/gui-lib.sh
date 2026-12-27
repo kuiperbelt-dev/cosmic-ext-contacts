@@ -153,7 +153,7 @@ def focused(n):
             return f
 n = focused(json.load(sys.stdin))
 sys.exit(0 if n and n.get("app_id") == sys.argv[1] else 1)
-' io.github.prestonbrown.cosmic_ext_contacts 2> /dev/null && return 0
+' dev.kuiperbelt.Contacts 2> /dev/null && return 0
         sleep 0.1
     done
     return 1

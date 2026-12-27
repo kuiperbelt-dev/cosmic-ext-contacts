@@ -1,5 +1,5 @@
 name := 'cosmic-ext-contacts'
-export APPID := 'io.github.prestonbrown.cosmic_ext_contacts'
+export APPID := 'dev.kuiperbelt.Contacts'
 
 rootdir := ''
 prefix := '/usr'
@@ -12,6 +12,11 @@ bin-dst := base-dir / 'bin' / name
 
 desktop-src := 'res' / (APPID + '.desktop')
 desktop-dst := base-dir / 'share' / 'applications' / (APPID + '.desktop')
+
+# The hidden entry under the ID up to version 0.2.1.
+before := 'io.github.prestonbrown.cosmic_ext_contacts.desktop'
+before-src := 'res' / 'before' / before
+before-dst := base-dir / 'share' / 'applications' / before
 
 metainfo-src := 'res' / (APPID + '.metainfo.xml')
 metainfo-dst := base-dir / 'share' / 'metainfo' / (APPID + '.metainfo.xml')
@@ -56,13 +61,14 @@ third-party:
 install:
     install -Dm0755 {{bin-src}} {{bin-dst}}
     install -Dm0644 {{desktop-src}} {{desktop-dst}}
+    install -Dm0644 {{before-src}} {{before-dst}}
     install -Dm0644 {{metainfo-src}} {{metainfo-dst}}
     install -Dm0644 {{man-src}} {{man-dst}}
     install -Dm0644 {{icon-src}} {{icon-dst}}
     install -Dm0644 {{icon-symbolic-src}} {{icon-symbolic-dst}}
 
 uninstall:
-    rm -f {{bin-dst}} {{desktop-dst}} {{metainfo-dst}} {{man-dst}} {{icon-dst}} {{icon-symbolic-dst}}
+    rm -f {{bin-dst}} {{desktop-dst}} {{before-dst}} {{metainfo-dst}} {{man-dst}} {{icon-dst}} {{icon-symbolic-dst}}
 
 vendor:
     #!/usr/bin/env bash

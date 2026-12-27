@@ -9,7 +9,7 @@ ring with a moon, white, pale blue and navy glyph colors) with its own tile colo
 import pathlib
 import sys
 
-APP_ID = "io.github.prestonbrown.cosmic_ext_contacts"
+APP_ID = "dev.kuiperbelt.Contacts"
 WHITE, PALE, INK = "#f4f7fd", "#c3cee6", "#16213f"
 MOON_LEFT = (26.5, 99.2)
 
@@ -62,5 +62,5 @@ SYMBOLIC = """<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" vie
 
 out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else pathlib.Path(__file__).parent.parent / "res")
 out.mkdir(parents=True, exist_ok=True)
-(out / f"{APP_ID}.svg").write_text(icon("#c2487f", "#5a1740", "#ffb3d9", MOON_LEFT, glyph("#ffb3d9")))
+(out / f"{APP_ID}.svg").write_text(icon("#5168c8", "#18205e", "#b3c2ff", MOON_LEFT, glyph("#b3c2ff")))
 (out / f"{APP_ID}-symbolic.svg").write_text(SYMBOLIC)

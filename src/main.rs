@@ -2,6 +2,7 @@
 
 #[macro_use]
 mod say;
+mod carried;
 
 use cosmic::iced::Size;
 use cosmic_ext_contacts::app::{App, Cli, DEFAULT_SIZE};
@@ -38,6 +39,7 @@ fn main() {
         say!("{} refusing to start: {e}", cosmic_ext_contacts::clock());
         std::process::exit(2);
     }
+    carried::take_over();
     if args == [leave::FINISH_DELETES] {
         std::process::exit(leave::finish_deletes());
     }

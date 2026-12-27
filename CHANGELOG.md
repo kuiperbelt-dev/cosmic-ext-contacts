@@ -12,6 +12,7 @@
 - Names too long for the list end in an ellipsis.
 - **Person** and **Company** are no longer cut off in a narrow window.
 - About has a link to send feedback.
+- A new icon. Your settings and a pin in the dock come along.
 - **Add** is gray until a new contact has something in it.
 - The package installs Online Accounts, so adding an account needs no extra step.
 - The import dialog counts contacts, not cards.

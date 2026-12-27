@@ -456,7 +456,17 @@ pub enum AfterDelete {
 pub enum Why {
     Changed,
     Offline,
+    SignedOut,
     Failed,
+}
+
+/// Why a delete in a book of this status is refused at once, before anything says "Deleted".
+pub fn delete_refused(status: Option<Status>) -> Option<Why> {
+    match status? {
+        Status::Offline => Some(Why::Offline),
+        Status::NeedsSignIn => Some(Why::SignedOut),
+        Status::Loading | Status::Ready | Status::Error => None,
+    }
 }
 
 pub fn after_delete(outcome: &DeleteOutcome) -> AfterDelete {
@@ -835,6 +845,17 @@ mod tests {
             back(DeleteOutcome::Interrupted),
             AfterDelete::Back(Why::Failed)
         );
+    }
+
+    #[test]
+    fn a_book_that_cannot_delete_now_refuses_at_once() {
+        assert_eq!(delete_refused(Some(Status::Offline)), Some(Why::Offline));
+        assert_eq!(
+            delete_refused(Some(Status::NeedsSignIn)),
+            Some(Why::SignedOut)
+        );
+        assert_eq!(delete_refused(Some(Status::Ready)), None);
+        assert_eq!(delete_refused(None), None);
     }
 
     #[test]

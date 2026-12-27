@@ -108,7 +108,7 @@ least one contact has it.
 ## Deleting and undoing
 
 Press Delete, or the **Delete** button on a card. The contact disappears and a message offers **Undo** for 10 seconds.
-After that it is deleted from the address book. A server book has to be online for this.
+After that it is deleted from the address book. A server book has to be online for this: while it is offline, the contact stays.
 
 If you quit before the 10 seconds are over, the contact is deleted right away, without a window. A server that does not
 answer within a minute keeps the contact.

@@ -7,7 +7,7 @@ use cosmic::app::Task;
 use eds::{DeleteOutcome, SaveOutcome};
 
 use crate::app::{App, Message};
-use crate::decide::{AfterDelete, DELETE_WAIT, Why, after_delete, can_edit};
+use crate::decide::{AfterDelete, DELETE_WAIT, Why, after_delete, can_edit, delete_refused};
 use crate::edit_app::{EditMsg, HistoryJob, Seen, Step, await_save, matcher_for, read_link};
 use crate::fl;
 use crate::leave::{Delete, hand_over, leave};
@@ -15,6 +15,15 @@ use crate::undo_toast::About;
 
 /// How long the message about an undone creation offers Redo.
 const REDO_WAIT: Duration = Duration::from_secs(15);
+
+fn why_not_deleted(why: Why) -> String {
+    match why {
+        Why::Changed => fl!("toast-delete-changed"),
+        Why::Offline => fl!("toast-delete-offline"),
+        Why::SignedOut => fl!("toast-delete-signed-out"),
+        Why::Failed => fl!("toast-delete-failed"),
+    }
+}
 
 fn text_of(card: &Card) -> String {
     String::from_utf8_lossy(card.bytes()).into_owned()
@@ -40,6 +49,9 @@ impl App {
             text: text_of(e.card()),
             name: name.clone(),
         };
+        if let Some(refused) = self.refuse_delete(&id.book) {
+            return refused;
+        }
         self.ed.deletes.start(id.clone(), seen, Instant::now());
         if let Some(a) = &mut self.ed.aside {
             a.latest = false;
@@ -55,6 +67,12 @@ impl App {
         );
         let toast = self.toasts.push(toast).map(cosmic::Action::App);
         Task::batch([toast, self.scroll_task(y)])
+    }
+
+    /// The message that refuses a delete in `book`, when it cannot be carried out now.
+    fn refuse_delete(&mut self, book: &str) -> Option<Task<Message>> {
+        let why = delete_refused(self.state.book(book).map(|b| b.book.status))?;
+        Some(self.toast(why_not_deleted(why), 6))
     }
 
     /// Takes back the pending delete of `id`, or the latest one.
@@ -100,11 +118,7 @@ impl App {
             AfterDelete::Back(why) => {
                 let y = self.state.unhide(&id);
                 self.want_photos();
-                let text = match why {
-                    Why::Changed => fl!("toast-delete-changed"),
-                    Why::Offline => fl!("toast-delete-offline"),
-                    Why::Failed => fl!("toast-delete-failed"),
-                };
+                let text = why_not_deleted(why);
                 Task::batch([self.toast(text, 6), self.scroll_task(y)])
             }
         }
@@ -164,11 +178,10 @@ impl App {
                 book,
                 uids,
             } => {
-                let offline = self
-                    .state
-                    .book(&book)
-                    .is_some_and(|b| b.book.status == eds::Status::Offline);
-                let rx = (!offline).then(|| self.eds.delete_all(&book, uids.clone()));
+                let refused = self.refuse_delete(&book);
+                let rx = refused
+                    .is_none()
+                    .then(|| self.eds.delete_all(&book, uids.clone()));
                 let step = Step::Imported {
                     seq: import,
                     book,
@@ -176,7 +189,7 @@ impl App {
                 };
                 let Some(rx) = rx else {
                     self.restore_step(redo, step);
-                    return self.toast(fl!("toast-delete-offline"), 6);
+                    return refused.unwrap_or_else(Task::none);
                 };
                 self.ed.history_job = Some(HistoryJob {
                     seq,
@@ -244,6 +257,10 @@ impl App {
                     self.restore_step(redo, Step::Created { key, name, text });
                     return self.toast(fl!("history-gone"), 4);
                 };
+                if let Some(refused) = self.refuse_delete(&key.0) {
+                    self.restore_step(redo, Step::Created { key, name, text });
+                    return refused;
+                }
                 // Read the picture now: its file is gone once the card is.
                 let step = Step::created(key.clone(), name, &current, &read_link);
                 let rx = self.eds.delete(&key.0, &text_of(&current));

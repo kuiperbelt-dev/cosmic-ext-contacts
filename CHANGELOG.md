@@ -11,6 +11,7 @@
 - Names too long for the list end in an ellipsis.
 - **Person** and **Company** are no longer cut off in a narrow window.
 - About has a link to send feedback.
+- Deleting while offline is refused at once, instead of saying **Deleted** and bringing the contact back later.
 - **Undo** and **Redo** keep a new contact's picture, and their messages say what they did. A contact that cannot
   be brought back is kept as a draft.
 - The address book on this computer is called **This computer**. New contacts and imports go to your online

@@ -52,8 +52,13 @@ fn names(s: &State) -> Vec<String> {
 }
 
 /// Two books: "Personal" (p) with Ann, Bea, Boris; "Work" (w) with Carl. Loaded, EDS available.
+/// Four people, sorted by first name.
 fn loaded() -> State {
-    let mut s = State::new(Config::default(), 1080.0);
+    let config = Config {
+        sort: SortBy::First,
+        ..Config::default()
+    };
+    let mut s = State::new(config, 1080.0);
     s.apply_events([
         Event::Available,
         Event::BookFound(book("p", "Personal", true, Status::Ready)),

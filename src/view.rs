@@ -137,7 +137,8 @@ pub fn header_start(app: &App) -> Vec<Element<'_, Message>> {
         Item::Button(fl!("menu-about"), None, MenuAction::About),
     ];
     // Each entry takes its own height, as in libcosmic's context menus, so a divider is a line, not an entry-high bar.
-    v.push(
+    // The back button before it comes and goes, and the bar is a named widget.
+    v.push(cosmic_ext_parts::named::alone(
         widget::responsive_menu_bar()
             .item_height(ItemHeight::Dynamic(40))
             .item_width(ItemWidth::Uniform(MENU_WIDTH))
@@ -152,7 +153,7 @@ pub fn header_start(app: &App) -> Vec<Element<'_, Message>> {
                     (fl!("menu-view"), view),
                 ],
             ),
-    );
+    ));
     v
 }
 

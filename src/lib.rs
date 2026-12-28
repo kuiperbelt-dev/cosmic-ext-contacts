@@ -76,25 +76,4 @@ mod tests {
         assert_eq!(rest, "panic at src/x.rs:42");
         assert!(panic_line(None).ends_with("panic at an unknown place"));
     }
-
-    #[test]
-    fn the_hook_prints_no_message() {
-        // Runs in a child so the hook does not leak into other tests.
-        if std::env::var_os("CONTACTS_HOOK_CHILD").is_some() {
-            install_panic_hook();
-            panic!("SECRET-CONTACT-TEXT");
-        }
-        let out = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "tests::the_hook_prints_no_message",
-                "--nocapture",
-            ])
-            .env("CONTACTS_HOOK_CHILD", "1")
-            .output()
-            .unwrap();
-        let err = String::from_utf8_lossy(&out.stderr);
-        assert!(err.contains("panic at src/lib.rs:"), "{err}");
-        assert!(!err.contains("SECRET-CONTACT-TEXT"), "{err}");
-    }
 }

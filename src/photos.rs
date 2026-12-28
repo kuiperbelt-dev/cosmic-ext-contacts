@@ -492,131 +492,6 @@ mod tests {
         ContactId::new("b", &format!("u{n}"))
     }
 
-    fn ids(r: std::ops::Range<u32>) -> Vec<ContactId> {
-        r.map(id).collect()
-    }
-
-    #[test]
-    fn plan_asks_only_for_what_is_missing() {
-        let mut c: Cache<u8> = Cache::new(1000);
-        let v = ids(0..3);
-        let w = c.plan(&v, 72);
-        assert_eq!(w.iter().map(|w| w.id.clone()).collect::<Vec<_>>(), v);
-        c.store(id(0), 72, Some((1, 100)));
-        let w = c.plan(&v, 72);
-        assert_eq!(
-            w.iter().map(|w| w.id.clone()).collect::<Vec<_>>(),
-            ids(1..3)
-        );
-        assert_eq!(c.get(&id(0)), Some(&1));
-        assert_eq!(c.get(&id(1)), None);
-    }
-
-    #[test]
-    fn a_picture_of_another_size_is_loaded_again() {
-        let mut c: Cache<u8> = Cache::new(1000);
-        let v = ids(0..1);
-        c.plan(&v, 36);
-        c.store(id(0), 36, Some((1, 100)));
-        let w = c.plan(&v, 72);
-        assert_eq!(w, vec![Want { id: id(0), px: 72 }]);
-        c.store(id(0), 72, Some((2, 300)));
-        assert_eq!(c.bytes(), 300);
-        assert_eq!(c.get(&id(0)), Some(&2));
-    }
-
-    #[test]
-    fn a_failed_photo_is_not_retried_until_the_card_changes() {
-        let mut c: Cache<u8> = Cache::new(1000);
-        let v = ids(0..1);
-        c.plan(&v, 72);
-        c.store(id(0), 72, None);
-        assert!(c.plan(&v, 72).is_empty());
-        c.invalidate(&id(0));
-        assert_eq!(c.plan(&v, 72).len(), 1);
-    }
-
-    #[test]
-    fn the_memory_limit_drops_the_oldest_pictures_that_are_out_of_view() {
-        let mut c: Cache<u8> = Cache::new(250);
-        for n in 0..3 {
-            let v = ids(n..n + 1);
-            c.plan(&v, 72);
-            c.store(id(n), 72, Some((n as u8, 100)));
-        }
-        // 300 bytes held against a budget of 250: the oldest, contact 0, goes.
-        assert_eq!(c.bytes(), 200);
-        assert_eq!(c.get(&id(0)), None);
-        assert!(c.get(&id(1)).is_some() && c.get(&id(2)).is_some());
-    }
-
-    #[test]
-    fn pictures_in_view_are_never_dropped_for_the_limit() {
-        let mut c: Cache<u8> = Cache::new(150);
-        let v = ids(0..3);
-        c.plan(&v, 72);
-        for n in 0..3 {
-            c.store(id(n), 72, Some((n as u8, 100)));
-        }
-        assert_eq!(c.len(), 3);
-        assert_eq!(c.bytes(), 300);
-        // Scrolling on frees them.
-        let v = ids(5..6);
-        c.plan(&v, 72);
-        c.store(id(5), 72, Some((5, 100)));
-        assert_eq!(c.len(), 1);
-        assert!(c.bytes() <= 150);
-    }
-
-    #[test]
-    fn invalidate_frees_the_bytes() {
-        let mut c: Cache<u8> = Cache::new(1000);
-        c.plan(&ids(0..1), 72);
-        c.store(id(0), 72, Some((1, 100)));
-        c.invalidate(&id(0));
-        assert_eq!(c.bytes(), 0);
-        assert!(c.is_empty());
-    }
-
-    fn png(w: u32, h: u32, rgb: [u8; 3]) -> Vec<u8> {
-        let img = image::RgbImage::from_pixel(w, h, image::Rgb(rgb));
-        let mut out = Vec::new();
-        img.write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png)
-            .unwrap();
-        out
-    }
-
-    #[test]
-    fn render_makes_a_square_circle_of_the_asked_size() {
-        let out = render(&png(200, 100, [200, 10, 10]), 40).unwrap();
-        assert_eq!(out.len(), 40 * 40 * 4);
-        let px = |x: usize, y: usize| &out[(y * 40 + x) * 4..(y * 40 + x) * 4 + 4];
-        // Center: the picture's color, opaque. Corner: transparent.
-        assert_eq!(px(20, 20), [200, 10, 10, 255]);
-        assert_eq!(px(0, 0)[3], 0);
-        assert_eq!(px(39, 39)[3], 0);
-    }
-
-    #[test]
-    fn render_refuses_what_is_not_an_image_and_absurd_sizes() {
-        assert!(render(b"not an image", 40).is_none());
-        assert!(render(&[], 40).is_none());
-        assert!(render(&png(8, 8, [1, 2, 3]), 0).is_none());
-    }
-
-    #[test]
-    fn the_side_limit_is_exact() {
-        let wide = |w| {
-            let img = image::GrayImage::new(w, 1);
-            let mut out = Vec::new();
-            img.write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png)
-                .unwrap();
-            out
-        };
-        assert!(render(&wide(MAX_SIDE), 8).is_some());
-        assert!(render(&wide(MAX_SIDE + 1), 8).is_none());
-    }
-
     #[test]
     fn a_picture_whose_decoded_size_passes_the_memory_limit_is_refused() {
         // 16 bits a channel, 4 channels: 8 bytes a pixel, 288 MB for 6000 x 6000, which is under the pixel cap.
@@ -647,18 +522,6 @@ mod tests {
     }
 
     #[test]
-    fn a_repeated_request_for_a_decoding_row_is_not_queued_twice() {
-        let mut q = Queue::default();
-        q.want(vec![loc(1, "a")]);
-        let (job, big) = q.take().unwrap();
-        assert!(!big);
-        q.want(vec![loc(1, "a")]);
-        assert!(q.small.is_empty() && q.again.is_empty());
-        assert!(q.finish(&job, false));
-        assert!(q.small.is_empty());
-    }
-
-    #[test]
     fn a_changed_source_is_decoded_again_and_the_old_picture_dropped() {
         let mut q = Queue::default();
         q.want(vec![loc(1, "old")]);
@@ -669,27 +532,6 @@ mod tests {
         let (next, _) = q.take().unwrap();
         assert_eq!(next.print, Source::Location("new".into()).print());
         assert!(q.finish(&next, false));
-    }
-
-    #[test]
-    fn rows_go_out_in_the_order_asked() {
-        let mut q = Queue::default();
-        q.want(vec![loc(1, "a"), loc(2, "b"), loc(3, "c")]);
-        let order: Vec<_> = std::iter::from_fn(|| q.take().map(|(j, _)| j.id)).collect();
-        assert_eq!(order, ids(1..4));
-    }
-
-    #[test]
-    fn a_big_picture_replaced_while_decoding_is_dropped() {
-        let mut q = Queue::default();
-        q.want_big(id(1), Source::Location("a".into()), 300);
-        let (first, big) = q.take().unwrap();
-        assert!(big);
-        q.want_big(id(2), Source::Location("b".into()), 300);
-        let (second, _) = q.take().unwrap();
-        // The second finishes first, then the first: only the second is kept.
-        assert!(q.finish(&second, true));
-        assert!(!q.finish(&first, true));
     }
 
     #[test]

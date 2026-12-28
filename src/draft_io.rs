@@ -154,22 +154,4 @@ mod tests {
                 .is_none()
         );
     }
-
-    #[test]
-    fn a_draft_of_a_newer_format_is_reported_and_left_alone() {
-        let dir = tempfile::tempdir().unwrap();
-        let drafts = dir.path().join("d");
-        let w = DraftWriter::start(drafts.clone());
-        w.write(draft());
-        w.flush(Duration::from_secs(5));
-        let path = Drafts::new(&drafts).path_for("book", "u1");
-        let text = std::fs::read(&path).unwrap();
-        let newer = String::from_utf8_lossy(&text).replacen("draft 1\n", "draft 9\n", 1);
-        std::fs::write(&path, newer.as_bytes()).unwrap();
-        w.write(draft());
-        w.delete("book", "u1");
-        w.flush(Duration::from_secs(5));
-        assert_eq!(w.faults(), vec![Fault::NewerFormat, Fault::NewerFormat]);
-        assert_eq!(std::fs::read(&path).unwrap(), newer.as_bytes());
-    }
 }

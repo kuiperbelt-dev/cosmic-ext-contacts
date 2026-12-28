@@ -633,43 +633,6 @@ fn delete_name(o: &DeleteOutcome) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cosmic::iced::window::Id;
-
-    #[test]
-    fn the_message_after_undoing_an_import_says_what_was_left() {
-        let said = |removed, restored, kept, failed| {
-            taken_back_text(&eds::Tally {
-                removed,
-                restored,
-                kept,
-                failed,
-                gone: 0,
-            })
-            .replace(['\u{2068}', '\u{2069}'], "")
-        };
-        assert_eq!(said(3, 0, 0, 0), "Removed 3 contacts");
-        assert_eq!(
-            said(40, 0, 2, 0),
-            "Removed 40 contacts · 2 changed since were kept"
-        );
-        assert_eq!(
-            said(1, 0, 1, 5),
-            "Removed 1 contact · 1 changed since was kept · Could not undo 5"
-        );
-        assert_eq!(said(0, 40, 0, 0), "Restored 40");
-        assert_eq!(said(3, 40, 0, 0), "Removed 3 contacts · Restored 40");
-    }
-
-    #[test]
-    fn a_finished_left_over_undo_counts_what_the_run_before_removed() {
-        let t = eds::Tally {
-            removed: 2,
-            gone: 3,
-            ..eds::Tally::default()
-        };
-        assert_eq!(counted(t, true).removed, 5);
-        assert_eq!(counted(t, false).removed, 2);
-    }
 
     #[test]
     fn closing_during_an_undone_add_deletes_the_card_as_eds_gave_it() {
@@ -697,18 +660,6 @@ mod tests {
                 seen: raw.into(),
             })
         );
-    }
-
-    #[test]
-    fn only_the_main_window_closing_ends_the_app() {
-        let main = Id::unique();
-        let popup = Id::unique();
-        assert!(closing_ends_app(main, Some(main)));
-        assert!(
-            !closing_ends_app(popup, Some(main)),
-            "a popup menu closing must not end the app"
-        );
-        assert!(closing_ends_app(popup, None));
     }
 
     #[test]

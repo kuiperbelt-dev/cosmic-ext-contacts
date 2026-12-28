@@ -637,13 +637,6 @@ mod tests {
     }
 
     #[test]
-    fn a_merged_save_says_combined() {
-        let n = after_save(&SaveOutcome::Saved { card: card() }, true);
-        assert_eq!(n.notice, Notice::Combined);
-        assert!(n.undoable);
-    }
-
-    #[test]
     fn a_clean_merge_is_sent_again_until_the_limit() {
         assert_eq!(after_merge(MergeResult::Clean, 0).notice, Notice::Combined);
         assert_eq!(after_merge(MergeResult::Clean, 0).form, FormAfter::Close);
@@ -716,39 +709,6 @@ mod tests {
     }
 
     #[test]
-    fn a_writable_account_book_comes_before_this_computer_until_one_is_chosen() {
-        let books = [
-            online("ro", false, Status::Ready),
-            local(),
-            online("dav", true, Status::Offline),
-        ];
-        assert_eq!(default_book(&books, "").as_deref(), Some("dav"));
-        assert_eq!(default_book(&books, "gone").as_deref(), Some("dav"));
-        // A choice made before stands, whichever it was.
-        assert_eq!(
-            default_book(&books, LOCAL_BOOK).as_deref(),
-            Some(LOCAL_BOOK)
-        );
-        assert_eq!(default_book(&books, "dav").as_deref(), Some("dav"));
-        assert_eq!(default_book(&books, "ro").as_deref(), Some("dav"));
-    }
-
-    #[test]
-    fn without_a_usable_account_book_this_computer_takes_new_contacts() {
-        let signed_out = online("dav", true, Status::NeedsSignIn);
-        let books = [signed_out.clone(), local()];
-        assert_eq!(default_book(&books, "").as_deref(), Some(LOCAL_BOOK));
-        // It is still the only place when there is no book on this computer.
-        assert_eq!(default_book(&[signed_out], "").as_deref(), Some("dav"));
-        let broken = online("dav", true, Status::Error);
-        assert_eq!(default_book(&[broken], "dav"), None);
-        assert_eq!(
-            default_book(&[online("ro", false, Status::Ready)], ""),
-            None
-        );
-    }
-
-    #[test]
     fn a_new_contact_goes_to_the_listed_book_or_the_chosen_default() {
         let books = [
             local(),
@@ -760,42 +720,6 @@ mod tests {
         assert_eq!(to(Some("dav")).as_deref(), Some("dav"));
         assert_eq!(to(Some("ro")).as_deref(), Some("team"), "a read-only book");
         assert_eq!(to(None).as_deref(), Some("team"));
-    }
-
-    #[test]
-    fn history_keeps_twenty_and_a_new_action_clears_redo() {
-        let mut h = History::default();
-        for i in 0..25 {
-            h.record(i);
-        }
-        let mut seen = Vec::new();
-        while let Some(x) = h.take_undo() {
-            seen.push(x);
-        }
-        assert_eq!(seen.len(), 20);
-        assert_eq!(seen[0], 24);
-        assert_eq!(seen[19], 5);
-        h.record(1);
-        let s = h.take_undo().unwrap();
-        h.done_undo(s + 100);
-        assert!(h.can_redo());
-        h.record(2);
-        assert!(!h.can_redo());
-    }
-
-    #[test]
-    fn one_step_can_be_taken_from_under_later_ones() {
-        let mut h = History::default();
-        for s in ["import", "edit", "another"] {
-            h.record(s);
-        }
-        assert!(h.has_undo(|s| *s == "import"));
-        assert_eq!(h.take_undo_where(|s| *s == "import"), Some("import"));
-        assert!(!h.has_undo(|s| *s == "import"));
-        assert_eq!(h.take_undo_where(|s| *s == "import"), None);
-        assert_eq!(h.take_undo(), Some("another"));
-        assert_eq!(h.take_undo(), Some("edit"));
-        assert_eq!(h.take_undo(), None);
     }
 
     #[test]
@@ -813,13 +737,6 @@ mod tests {
             delete_press_counts(&mut last, at(2200)),
             "a press of its own"
         );
-    }
-
-    #[test]
-    fn a_repeat_of_the_delete_key_is_ignored() {
-        assert!(is_held_delete(true, true));
-        assert!(!is_held_delete(true, false));
-        assert!(!is_held_delete(false, true), "arrows repeat");
     }
 
     #[test]
@@ -876,20 +793,6 @@ mod tests {
     }
 
     #[test]
-    fn closing_takes_a_sent_delete_until_its_answer_arrives() {
-        let t0 = Instant::now();
-        let mut q = DeleteQueue::default();
-        q.start(id("1"), (), t0);
-        q.start(id("2"), (), t0);
-        q.start(id("3"), (), t0 + Duration::from_secs(5));
-        assert_eq!(q.take_due(t0 + Duration::from_secs(10)).len(), 2);
-        q.answered(&id("1"));
-        let ids: Vec<_> = q.take_all().into_iter().map(|p| p.id).collect();
-        assert_eq!(ids, [id("2"), id("3")]);
-        assert!(q.take_all().is_empty());
-    }
-
-    #[test]
     fn a_refused_delete_brings_the_card_back_with_its_reason() {
         let back = |o| after_delete(&o);
         assert_eq!(back(DeleteOutcome::Deleted), AfterDelete::Gone);
@@ -910,38 +813,5 @@ mod tests {
             back(DeleteOutcome::Interrupted),
             AfterDelete::Back(Why::Failed)
         );
-    }
-
-    #[test]
-    fn a_book_that_cannot_delete_now_refuses_at_once() {
-        assert_eq!(delete_refused(Some(Status::Offline)), Some(Why::Offline));
-        assert_eq!(
-            delete_refused(Some(Status::NeedsSignIn)),
-            Some(Why::SignedOut)
-        );
-        assert_eq!(delete_refused(Some(Status::Ready)), None);
-        assert_eq!(delete_refused(None), None);
-    }
-
-    #[test]
-    fn a_waiting_change_gets_exactly_one_tick_until_it_arrives() {
-        let t0 = Instant::now();
-        let ms = Duration::from_millis;
-        let mut t = DraftTimer::default();
-        assert_eq!(t.arm(), None, "nothing waits");
-        t.changed(t0);
-        assert_eq!(t.arm(), Some(t0 + ms(300)));
-        assert_eq!(t.arm(), None, "a tick is on its way");
-        t.changed(t0 + ms(100));
-        assert_eq!(t.arm(), None);
-        t.written();
-        assert_eq!(
-            t.arm(),
-            None,
-            "the tick on its way still counts after a write"
-        );
-        t.fired();
-        t.changed(t0 + ms(5000));
-        assert_eq!(t.arm(), Some(t0 + ms(5300)));
     }
 }

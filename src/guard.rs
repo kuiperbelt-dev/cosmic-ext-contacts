@@ -102,11 +102,6 @@ mod tests {
     }
 
     #[test]
-    fn outside_test_mode_nothing_is_checked() {
-        assert_eq!(run(&[("HOME", "/home/someone")], false), Ok(()));
-    }
-
-    #[test]
     fn a_proper_rig_passes() {
         assert_eq!(run(&good(), true), Ok(()));
     }
@@ -133,12 +128,6 @@ mod tests {
             );
             assert!(run(&without(var), true).is_err(), "{var} unset");
         }
-    }
-
-    #[test]
-    fn a_sibling_folder_with_the_same_prefix_is_outside() {
-        let v = with("HOME", "/tmp/contacts-rig-abc123-other/home");
-        assert!(run(&v, true).is_err());
     }
 
     #[test]

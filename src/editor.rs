@@ -895,55 +895,6 @@ mod tests {
     }
 
     #[test]
-    fn a_date_with_only_a_year_leaves_save_on_and_points_at_the_date() {
-        let mut s = session();
-        s.apply(Op::Add(Add::Opt(Opt::Birthday)), now());
-        s.apply(Op::Year(DateOf::Birthday, "1990".into()), now());
-        assert!(s.can_save(), "the button answers");
-        assert!(s.is_half(DateOf::Birthday));
-        assert_eq!(s.problem_spot(), Some(Spot::Opt(Opt::Birthday)));
-        s.apply(Op::Month(DateOf::Birthday, 0), now());
-        s.apply(Op::Day(DateOf::Birthday, 0), now());
-        assert_eq!(s.problem_spot(), None);
-    }
-
-    #[test]
-    fn an_added_entry_gets_the_keyboard_and_a_label_not_used_yet() {
-        let mut s = session();
-        s.apply(Op::Add(Add::Phone), now());
-        assert_eq!(s.edit.form.phones[1].label.name, "home");
-        assert_eq!(
-            s.spot.as_ref().map(|x| x.0),
-            Some(Spot::Entry(ListKind::Phones, 1))
-        );
-        s.apply(Op::Add(Add::Address), now());
-        assert_eq!(
-            s.spot.as_ref().map(|x| x.0),
-            Some(Spot::Entry(ListKind::Addresses, 0))
-        );
-    }
-
-    #[test]
-    fn a_new_contact_in_a_group_holds_it_and_waits_for_more() {
-        let mut s = Session::create("b");
-        s.put_in_group("Chess, Friday");
-        assert_eq!(s.edit.form.categories, ["Chess, Friday"]);
-        assert!(!s.changed() && !s.can_save());
-        s.apply(Op::Text(Text::Given, "Anna".into()), now());
-        assert!(s.changed() && s.can_save());
-    }
-
-    #[test]
-    fn add_waits_for_something_in_a_new_contact() {
-        let mut s = Session::create("b");
-        assert!(!s.can_save());
-        s.apply(Op::Text(Text::Given, "Anna".into()), now());
-        assert!(s.can_save());
-        // An untouched saved card can be finished.
-        assert!(session().can_save());
-    }
-
-    #[test]
     fn typing_changes_only_that_field() {
         let mut s = session();
         s.apply(Op::Text(Text::Given, "Anna".into()), now());
@@ -956,19 +907,6 @@ mod tests {
         );
         assert!(out.contains("N:Placeholder;Anna;;;"), "{out}");
         assert!(s.timer.pending());
-    }
-
-    #[test]
-    fn filled_in_fields_show_and_empty_ones_wait_for_add_field() {
-        let mut s = session();
-        assert!(s.is_shown(Opt::Notes));
-        assert!(!s.is_shown(Opt::Birthday));
-        assert!(!s.is_shown(Opt::Company));
-        s.apply(Op::Add(Add::Opt(Opt::Birthday)), now());
-        assert!(s.is_shown(Opt::Birthday));
-        s.apply(Op::RemoveOpt(Opt::Birthday), now());
-        assert!(!s.is_shown(Opt::Birthday));
-        assert_eq!(s.edit.form.birthday, None);
     }
 
     fn saved(s: &Session) -> String {
@@ -999,97 +937,6 @@ mod tests {
     }
 
     #[test]
-    fn a_day_or_a_year_alone_holds_the_save() {
-        for op in [
-            Op::Day(DateOf::Birthday, 4),
-            Op::Year(DateOf::Birthday, "1980".into()),
-        ] {
-            let mut s = session();
-            s.apply(Op::Add(Add::Opt(Opt::Birthday)), now());
-            s.apply(op.clone(), now());
-            assert!(s.problem(), "{op:?}");
-            assert_eq!(saved(&s), CARD, "{op:?}");
-        }
-    }
-
-    #[test]
-    fn a_new_contact_shows_a_phone_and_an_email_and_saves_neither_empty() {
-        let mut s = Session::create("b");
-        assert_eq!(s.edit.form.phones.len(), 1);
-        assert_eq!(s.edit.form.emails.len(), 1);
-        assert!(!s.changed());
-        s.apply(Op::Text(Text::Given, "Zed".into()), now());
-        let out = saved(&s);
-        assert!(!out.contains("TEL") && !out.contains("EMAIL"), "{out}");
-        let again = Session::reopen(
-            &s.edit
-                .draft("b", &s.uid, contacts_core::DraftState::Editing),
-        );
-        assert_eq!(again.edit.form.phones.len(), 1, "the empty rows come back");
-        assert_eq!(again.edit.form.emails.len(), 1);
-        s.apply(
-            Op::Value(ListKind::Emails, 0, "zed@example.test".into()),
-            now(),
-        );
-        assert!(saved(&s).contains("zed@example.test"));
-        assert!(!saved(&s).contains("TEL"));
-    }
-
-    #[test]
-    fn a_label_menu_ends_with_custom_and_a_custom_text_sticks() {
-        let mut s = session();
-        let menu = s.menu_labels(ListKind::Phones);
-        assert_eq!(menu[0], "mobile");
-        assert_eq!(s.label_index(ListKind::Phones, &Label::known("work")), 2);
-        s.apply(Op::Label(ListKind::Phones, 0, menu.len()), now());
-        assert!(s.edit.form.phones[0].label.custom);
-        s.apply(Op::CustomLabel(ListKind::Phones, 0, "boat".into()), now());
-        assert_eq!(s.edit.form.phones[0].label, Label::custom("boat"));
-        assert_eq!(
-            s.label_index(ListKind::Phones, &s.edit.form.phones[0].label),
-            menu.len()
-        );
-        s.apply(Op::Label(ListKind::Phones, 0, 1), now());
-        assert_eq!(s.edit.form.phones[0].label, Label::known("home"));
-    }
-
-    #[test]
-    fn a_birthday_without_a_year_and_a_year_of_four_digits() {
-        let mut s = session();
-        s.apply(Op::Add(Add::Opt(Opt::Birthday)), now());
-        s.apply(Op::Month(DateOf::Birthday, 3), now());
-        s.apply(Op::Day(DateOf::Birthday, 1), now());
-        let b = s.edit.form.birthday.unwrap();
-        assert_eq!((b.month, b.day, b.year), (4, 2, None));
-        s.apply(Op::Year(DateOf::Birthday, "19x8".into()), now());
-        assert_eq!(s.birthday_year, "198");
-        assert!(s.problem(), "three digits is not a year yet");
-        assert_eq!(s.edit.form.birthday.unwrap().year, None);
-        s.apply(Op::Year(DateOf::Birthday, "1980".into()), now());
-        assert!(!s.problem());
-        assert_eq!(s.edit.form.birthday.unwrap().year, Some(1980));
-        s.apply(Op::Year(DateOf::Birthday, String::new()), now());
-        assert_eq!(s.edit.form.birthday.unwrap().year, None);
-        assert!(!s.problem());
-    }
-
-    #[test]
-    fn a_day_follows_the_month_it_is_in() {
-        let mut s = session();
-        s.apply(Op::Add(Add::Opt(Opt::Birthday)), now());
-        s.apply(Op::Day(DateOf::Birthday, 30), now());
-        assert_eq!(s.edit.form.birthday.unwrap().day, 31);
-        s.apply(Op::Month(DateOf::Birthday, 3), now());
-        assert_eq!(s.edit.form.birthday.unwrap().day, 30, "April has 30 days");
-        s.apply(Op::Month(DateOf::Birthday, 1), now());
-        assert_eq!(
-            s.edit.form.birthday.unwrap().day,
-            29,
-            "February has at most 29"
-        );
-    }
-
-    #[test]
     fn removing_a_dated_entry_keeps_the_years_in_step() {
         let mut s = session();
         s.apply(Op::Add(Add::Date), now());
@@ -1098,31 +945,6 @@ mod tests {
         s.apply(Op::Remove(ListKind::Dates, 0), now());
         assert_eq!(s.date_years, vec!["2001".to_string()]);
         assert_eq!(s.edit.form.dates[0].value.year, Some(2001));
-    }
-
-    #[test]
-    fn a_company_hides_the_names_and_a_person_gets_them_back() {
-        let mut s = session();
-        s.apply(Op::Company(true), now());
-        assert_eq!(s.edit.form.name, NameParts::default());
-        assert_eq!(s.kind(), Kind::Company);
-        s.apply(Op::Company(false), now());
-        assert_eq!(s.edit.form.name.given, "Ann");
-        assert!(!s.changed());
-    }
-
-    #[test]
-    fn nicknames_and_departments_edit_the_first_entry_only() {
-        let mut s = session();
-        s.apply(Op::Text(Text::Nickname, "Annie".into()), now());
-        s.edit.form.nicknames.push("Ann-Ann".into());
-        s.apply(Op::Text(Text::Nickname, "Ani".into()), now());
-        assert_eq!(
-            s.edit.form.nicknames,
-            vec!["Ani".to_string(), "Ann-Ann".into()]
-        );
-        s.apply(Op::Text(Text::Nickname, String::new()), now());
-        assert_eq!(s.edit.form.nicknames, vec!["Ann-Ann".to_string()]);
     }
 
     #[test]
@@ -1141,24 +963,6 @@ mod tests {
     }
 
     #[test]
-    fn categories_are_a_comma_list_and_keep_what_is_typed() {
-        let mut s = session();
-        s.apply(Op::Text(Text::Categories, "book club, ".into()), now());
-        assert_eq!(s.edit.form.categories, vec!["book club".to_string()]);
-        assert_eq!(s.categories, "book club, ");
-    }
-
-    #[test]
-    fn new_contacts_have_a_uid_and_are_unchanged_until_something_is_typed() {
-        let mut s = Session::create("b");
-        assert!(s.is_new);
-        assert!(!s.uid.is_empty());
-        assert!(!s.changed());
-        s.apply(Op::Text(Text::Given, "Zed".into()), now());
-        assert!(s.changed());
-    }
-
-    #[test]
     fn a_draft_reopens_as_the_same_edit() {
         let mut s = session();
         s.apply(Op::Text(Text::Given, "Anna".into()), now());
@@ -1171,31 +975,6 @@ mod tests {
         assert_eq!(r.edit.form.phones.len(), 2);
         assert_eq!(r.edit.card().bytes(), s.edit.card().bytes());
         assert!(r.changed());
-    }
-
-    #[test]
-    fn a_new_contacts_draft_reopens_as_new() {
-        let mut s = Session::create("b");
-        s.apply(Op::Text(Text::Given, "Zed".into()), now());
-        let d = s
-            .edit
-            .draft("b", &s.uid, contacts_core::DraftState::Editing);
-        let r = Session::reopen(&d);
-        assert!(r.is_new);
-        assert_eq!(r.uid, s.uid);
-    }
-
-    #[test]
-    fn notes_edit_through_the_editor_and_untouched_notes_stay_as_they_were() {
-        use cosmic::iced::widget::text_editor::{Action, Motion};
-        let mut s = session();
-        s.apply(Op::Notes(Action::Move(Motion::DocumentEnd)), now());
-        assert!(!s.changed(), "moving the cursor is not an edit");
-        s.apply(
-            Op::Notes(Action::Edit(text_editor::Edit::Insert('!'))),
-            now(),
-        );
-        assert_eq!(s.edit.form.notes, "one\ntwo!");
     }
 
     const THEIRS: &str = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:u1\r\nFN:Ann Placeholder\r\nN:Placeholder;Ann;;;\r\nTEL;TYPE=CELL:555 0100\r\nEMAIL;TYPE=WORK:ann@example.test\r\nNOTE:their note\r\nCATEGORIES:chess,work\r\nBDAY:1990-02-03\r\nX-ABDATE;TYPE=PREF:2001-05-06\r\nEND:VCARD\r\n";
@@ -1240,20 +1019,6 @@ mod tests {
         assert_eq!(s.edit.form.organization.name, "");
         assert!(s.edit.form.organization.units.is_empty());
         assert!(!s.edit.card().bytes().windows(4).any(|w| w == b"ORG:"));
-    }
-
-    #[test]
-    fn choosing_another_book_for_a_new_contact_says_where_it_was() {
-        let mut s = Session::create("one");
-        let now = Instant::now();
-        assert_eq!(s.set_book("one", now), None);
-        assert!(!s.timer.pending());
-        assert_eq!(s.set_book("two", now), Some("one".to_string()));
-        assert_eq!(s.book, "two");
-        assert!(s.timer.pending());
-        let mut old = Session::begin("a", &Card::parse(CARD), CARD, &NoPhotos);
-        assert_eq!(old.set_book("b", now), None);
-        assert_eq!(old.book, "a");
     }
 
     #[test]

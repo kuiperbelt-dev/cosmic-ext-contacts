@@ -1,6 +1,7 @@
 cosmic-ext-contacts (0.2.2) unstable; urgency=medium
 
-  * Settings, shortcuts and About open beside the list and the card when there is room.
+  * Settings, shortcuts and About open beside the list and the card when
+    there is room.
   * The sidebar looks like those of the COSMIC apps.
   * A narrow window has a magnifier in the header. Search is in the Edit menu.
   * About has a link to send feedback.

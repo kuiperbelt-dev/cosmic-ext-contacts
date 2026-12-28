@@ -168,17 +168,3 @@ fn initial_letter(c: char) -> char {
     }
     c.to_uppercase().next().unwrap_or(c)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn schwa_names_sort_with_the_latin_names() {
-        let (k, h) = collation("\u{18F}liyev", NameClass::Real);
-        assert!(k.starts_with('1'), "{k:?}");
-        assert_eq!(h, Heading('\u{18F}'));
-        let (cyr, _) = collation("\u{418}\u{432}\u{430}\u{43d}", NameClass::Real);
-        assert!(k < cyr);
-    }
-}

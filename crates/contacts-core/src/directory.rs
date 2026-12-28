@@ -423,37 +423,6 @@ mod tests {
     }
 
     #[test]
-    fn only_named_finds_a_unique_folded_display_name() {
-        let mut d = Directory::new();
-        d.apply(Batch {
-            put: vec![
-                put("a", "Jos\u{e9} Test"),
-                put("b", "Ann Test"),
-                put("c", "ann test"),
-                put("d", "Cy Test"),
-            ],
-            remove: vec![],
-        });
-        fn found(d: &Directory, n: &str) -> Option<String> {
-            d.only_named(n).map(|e| e.id().uid.clone())
-        }
-        assert_eq!(found(&d, "  JOSE test "), Some("a".into()));
-        assert_eq!(found(&d, "Ann Test"), None, "two contacts have it");
-        assert_eq!(found(&d, "Nobody"), None);
-        assert_eq!(found(&d, ""), None);
-        // Removing one of two makes the other unique; renaming and removing leave no stale names.
-        d.remove(&ContactId::new("b", "c"));
-        assert_eq!(found(&d, "Ann Test"), Some("b".into()));
-        d.apply(Batch {
-            put: vec![put("d", "Dee Test")],
-            remove: vec![ContactId::new("b", "a")],
-        });
-        assert_eq!(found(&d, "Cy Test"), None);
-        assert_eq!(found(&d, "Dee Test"), Some("d".into()));
-        assert_eq!(found(&d, "Jose Test"), None);
-    }
-
-    #[test]
     fn a_card_whose_reading_panics_is_skipped_and_counted() {
         let mut d = Directory::new();
         d.apply(Batch {

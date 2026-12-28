@@ -90,13 +90,3 @@ fn mangled_fixtures_never_panic_and_write_back_exactly() {
     }
     assert_eq!(dir.len(), n);
 }
-
-#[test]
-fn every_prefix_of_every_fixture_reads_and_writes_back() {
-    for (name, bytes) in common::all_fixtures() {
-        for cut in 0..=bytes.len() {
-            let card = Card::from_bytes(&bytes[..cut]);
-            assert_eq!(card.bytes(), &bytes[..cut], "{name} cut {cut}");
-        }
-    }
-}

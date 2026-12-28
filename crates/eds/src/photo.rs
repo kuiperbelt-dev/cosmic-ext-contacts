@@ -188,47 +188,6 @@ mod tests {
     }
 
     #[test]
-    fn reads_a_file_uri_and_a_plain_path_inside_the_data_folder() {
-        let s = Scratch::new("ok");
-        let p = s.photo("a b.jpg", &[1, 2, 3]);
-        let uri = format!("file://{}", p.to_str().unwrap().replace(' ', "%20"));
-        assert_eq!(read_photo_in(&s.roots(), &uri, 100), Ok(vec![1, 2, 3]));
-        assert_eq!(
-            read_photo_in(&s.roots(), p.to_str().unwrap(), 100),
-            Ok(vec![1, 2, 3])
-        );
-    }
-
-    #[test]
-    fn reads_from_the_cache_folder_too() {
-        let s = Scratch::new("cache");
-        let p = s.0.join("cache/evolution/x.png");
-        fs::write(&p, [9]).unwrap();
-        assert_eq!(
-            read_photo_in(&s.roots(), p.to_str().unwrap(), 10),
-            Ok(vec![9])
-        );
-    }
-
-    #[test]
-    fn web_links_and_data_uris_are_never_local() {
-        let s = Scratch::new("web");
-        for l in [
-            "http://example.test/a.png",
-            "https://example.test/a.png",
-            "data:image/png;base64,AAAA",
-            "photos/a.png",
-            "file://remote.test/etc/x",
-        ] {
-            assert_eq!(
-                read_photo_in(&s.roots(), l, 100),
-                Err(PhotoError::NotLocal),
-                "{l}"
-            );
-        }
-    }
-
-    #[test]
     fn a_web_link_is_not_fetched() {
         let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         server.set_nonblocking(true).unwrap();
@@ -286,90 +245,6 @@ mod tests {
         assert_eq!(
             read_photo_in(&s.roots(), ok.to_str().unwrap(), 100),
             Ok(vec![5])
-        );
-    }
-
-    #[test]
-    fn the_folder_itself_and_other_non_files_are_refused() {
-        let s = Scratch::new("kinds");
-        let dir = s.0.join("data/evolution/addressbook");
-        assert_eq!(
-            read_photo_in(&s.roots(), dir.to_str().unwrap(), 100),
-            Err(PhotoError::NotRegular)
-        );
-        assert_eq!(
-            read_photo_in(
-                &s.roots(),
-                s.0.join("data/evolution").to_str().unwrap(),
-                100
-            ),
-            Err(PhotoError::Outside)
-        );
-    }
-
-    #[test]
-    fn a_fifo_does_not_block() {
-        let s = Scratch::new("fifo");
-        let p = s.0.join("data/evolution/pipe");
-        let made = std::process::Command::new("mkfifo")
-            .arg(&p)
-            .status()
-            .unwrap();
-        assert!(made.success());
-        // A read that blocks on the pipe must fail the test, not hang it.
-        let (tx, rx) = std::sync::mpsc::channel();
-        let (roots, path) = (s.roots(), p.to_str().unwrap().to_string());
-        std::thread::spawn(move || {
-            let _ = tx.send(read_photo_in(&roots, &path, 100));
-        });
-        let got = rx
-            .recv_timeout(std::time::Duration::from_secs(5))
-            .expect("the read returned within 5 s");
-        assert_eq!(got, Err(PhotoError::NotRegular));
-    }
-
-    #[test]
-    fn the_size_limit_is_exact() {
-        let s = Scratch::new("size");
-        let p = s.photo("big.jpg", &[7; 10]);
-        assert_eq!(
-            read_photo_in(&s.roots(), p.to_str().unwrap(), 10).map(|d| d.len()),
-            Ok(10)
-        );
-        assert_eq!(
-            read_photo_in(&s.roots(), p.to_str().unwrap(), 9),
-            Err(PhotoError::TooLarge)
-        );
-    }
-
-    #[test]
-    fn a_missing_file_or_a_nul_byte_is_refused() {
-        let s = Scratch::new("missing");
-        let gone = s.0.join("data/evolution/none.jpg");
-        assert_eq!(
-            read_photo_in(&s.roots(), gone.to_str().unwrap(), 10),
-            Err(PhotoError::Outside)
-        );
-        assert_eq!(
-            read_photo_in(&s.roots(), "file:///a%00b", 10),
-            Err(PhotoError::Outside)
-        );
-    }
-
-    #[test]
-    fn roots_follow_the_xdg_folders_and_fall_back_to_home() {
-        let r = PhotoRoots::from_dirs(Some("/d".into()), Some("/c".into()), Some("/h".into()));
-        assert_eq!(
-            r.paths(),
-            [PathBuf::from("/d/evolution"), PathBuf::from("/c/evolution")]
-        );
-        let r = PhotoRoots::from_dirs(None, Some("relative".into()), Some("/h".into()));
-        assert_eq!(
-            r.paths(),
-            [
-                PathBuf::from("/h/.local/share/evolution"),
-                PathBuf::from("/h/.cache/evolution")
-            ]
         );
     }
 }

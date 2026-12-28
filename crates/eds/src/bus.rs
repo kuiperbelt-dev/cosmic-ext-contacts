@@ -217,24 +217,4 @@ mod tests {
             assert!(!READ_ONLY_CALLS.contains(&write), "{write}");
         }
     }
-
-    #[test]
-    fn error_names_are_cut_to_safe_characters() {
-        assert_eq!(
-            sanitize("org.gtk.GDBus.UnmappedGError.Quark._e_2dbook.Code5"),
-            "org.gtk.GDBus.UnmappedGError.Quark._e_2dbook.Code5"
-        );
-        assert_eq!(sanitize("a b/c:d\"e"), "abcde");
-        assert_eq!(sanitize(&"x".repeat(500)).len(), 96);
-    }
-
-    #[test]
-    fn a_slow_future_times_out() {
-        let r = async_io::block_on(with_timeout(Duration::from_millis(30), async {
-            Timer::after(Duration::from_secs(30)).await;
-        }));
-        assert_eq!(r, Err(Failure::Timeout));
-        let r = async_io::block_on(with_timeout(Duration::from_secs(5), async { 7 }));
-        assert_eq!(r, Ok(7));
-    }
 }

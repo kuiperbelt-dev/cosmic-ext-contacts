@@ -72,6 +72,13 @@
   </provides>
 
   <releases>
+    <release version="0.2.3" date="2026-12-28">
+      <description>
+        <ul>
+          <li>+ New is at the top of the list now</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.2" date="2026-12-27">
       <description>
         <ul>

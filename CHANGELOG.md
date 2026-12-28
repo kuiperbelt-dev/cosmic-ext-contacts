@@ -1,6 +1,6 @@
 # Contacts changelog
 
-## 0.2.3 (not released yet)
+## 0.2.3 (2026-12-28)
 
 - **+ New** is at the top of the list now.
 

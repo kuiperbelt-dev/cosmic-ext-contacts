@@ -1,3 +1,9 @@
+cosmic-ext-contacts (0.2.3) unstable; urgency=medium
+
+  * + New is at the top of the list now.
+
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Mon, 28 Dec 2026 14:00:00 -0500
+
 cosmic-ext-contacts (0.2.2) unstable; urgency=medium
 
   * Settings, shortcuts and About open beside the list and the card when

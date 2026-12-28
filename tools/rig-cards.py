@@ -31,16 +31,17 @@ CATS = ("Book club", "Neighbors", "Chess", "Work")
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
 
 
-# With RIG_VARIED set the other books draw their names from other places in the lists, so no two people share a name.
-SHIFT = {"rig-dav": 17, "rig-ro": 25, "rig-locked": 31}
+# With RIG_VARIED set, as for pictures, the other books draw their names from other places in the lists and the
+# photo cards carry ordinary names, so no two people share a name and none reads as test data. UIDs do not move.
+SHIFT = {"rig-dav": 22, "rig-ro": 40, "rig-locked": 46}
 
 
 def card(prefix, i):
+    uid = "%s-%05d" % (prefix, i)
     if os.environ.get("RIG_VARIED"):
         i += SHIFT.get(prefix, 0)
     first = FIRST[i % len(FIRST)]
     last = LAST[(i // len(FIRST) + i * 7) % len(LAST)]
-    uid = "%s-%05d" % (prefix, i)
     lines = [
         "BEGIN:VCARD",
         "VERSION:3.0",
@@ -159,6 +160,12 @@ def with_photo(text, i):
 
 
 def photo_cards():
+    if os.environ.get("RIG_VARIED"):
+        people = (("inline", "Maren", "Holt"), ("web", "Teodor", "Blakey"), ("outside", "Inez", "Marlow"),
+                  ("none", "Callum", "Pryor"))
+        return [vcard("UID:rig-photo-" + kind, "FN:%s %s" % (first, last), "N:%s;%s;;;" % (last, first),
+                      "EMAIL;TYPE=HOME:%s.%s@example.test" % (first.lower(), last.lower()))
+                for kind, first, last in people]
     inline = base64.b64encode(PNG).decode()
     return [
         "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:rig-photo-inline\r\nFN:Pixel Inline\r\nN:Inline;Pixel;;;\r\n"

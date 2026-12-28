@@ -12,6 +12,8 @@ SHOTS=${1:-}
 [ -z "$SHOTS" ] || { mkdir -p "$SHOTS"; SHOTS=$(cd "$SHOTS" && pwd); }
 unset WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS
 gui_init
+# Its pictures are in the documentation.
+export RIG_VARIED=1 RIG_NAME_DAV=Family RIG_NAME_RO="Company directory"
 
 PASS=0
 check() { # NAME COMMAND...
@@ -51,7 +53,7 @@ for theme in dark light; do
     click ${SIGNIN_X:-952} ${SIGNIN_Y:-97}
     check "Sign in… on the bar opens Online Accounts ($theme)" opened 1
     # The first contact of a signed-out account, and its edit form.
-    click ${BOOK_X:-90} ${BOOK_Y:-321}
+    click ${BOOK_X:-90} ${BOOK_Y:-281}
     click ${ROW_X:-380} ${ROW_Y:-216}
     vdesk sh wtype -M ctrl -k e -m ctrl > /dev/null; sleep 1.2
     shotas "account-edit-$theme"

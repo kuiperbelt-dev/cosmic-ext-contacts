@@ -165,7 +165,7 @@ run_in_env() {
     local args=()
     while IFS= read -r line; do args+=("$line"); done < <(env_lines "$d")
     env -i PATH="$PATH" CARGO_HOME="${CARGO_HOME:-$REAL_HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$REAL_HOME/.rustup}" \
-        "${args[@]}" "$@"
+        ${RIG_VARIED:+RIG_VARIED="$RIG_VARIED"} "${args[@]}" "$@"
 }
 
 # ---------------------------------------------------------------------------------------------

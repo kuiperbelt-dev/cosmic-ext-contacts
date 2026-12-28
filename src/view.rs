@@ -491,7 +491,7 @@ fn sidebar(app: &App, width: f32, over: bool) -> Element<'_, Message> {
             Status::NeedsSignIn => row.trail(warning("dialog-warning-symbolic")),
             Status::Error => row.trail(warning("dialog-error-symbolic")),
             Status::Offline => row.trail(offline_mark()),
-            _ if !b.book.writable => row.lock(),
+            _ if b.read_only() => row.lock(),
             _ => row.count(st.book_count(&b.book.uid)),
         };
         rows.push(with_book_menu(app, row.into()));

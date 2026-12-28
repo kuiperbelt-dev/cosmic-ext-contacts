@@ -50,6 +50,14 @@ pub struct BookInfo {
     reported: Status,
 }
 
+impl BookInfo {
+    /// Whether the sidebar shows the lock. EDS calls a book read-only until it has opened it, so only an
+    /// opened book is believed.
+    pub fn read_only(&self) -> bool {
+        self.book.status == Status::Ready && !self.book.writable
+    }
+}
+
 /// What the list pane shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ListView {

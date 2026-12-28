@@ -64,7 +64,7 @@ run_scene() {
     local log=$WORK/scene.log
     app_start "$log" CONTACTS_TEST_IMPORT="$WORK/friends.vcf" --  "$@"
     wait_state "$log" "$re" 30 || { gsay "FAIL: $name never reached /$re/ at $W $THEME"; tail -3 "$log" >&2; kill "$APP_PID" 2> /dev/null; exit 1; }
-    sleep 0.5
+    sleep "${SETTLE:-0.5}"
     if declare -F "key_$name" > /dev/null; then "key_$name"; sleep 0.5; fi
     shot "$OUT/$name-$W-$THEME.png"
     kill "$APP_PID" 2> /dev/null; wait "$APP_PID" 2> /dev/null || true
@@ -78,7 +78,26 @@ key_no_matches() { chord ctrl f; typed "zzzzqq"; }
 key_settings() { chord ctrl comma; }
 key_settings_card() { chord ctrl comma; }
 key_edit() { chord ctrl e; sleep 0.5; }
-key_import() { vdesk sh wtype -M ctrl -M shift -k i -m shift -m ctrl > /dev/null; sleep 1; }
+# tap X Y: a click from a virtual pointer on this desktop, started on first use.
+tap() {
+    if [ -z "${VI_UP:-}" ]; then
+        mkfifo "$WORK/vi.in"
+        python3 -I "$HERE/vinput.py" "$SOCK" 1080 720 < "$WORK/vi.in" > "$WORK/vi.out" 2>&1 &
+        GUI_PIDS+=($!)
+        exec 9> "$WORK/vi.in"
+        VI_UP=1
+        sleep 1
+    fi
+    printf 'move %s %s\n' "$(($1 - 6))" "$2" >&9; sleep 0.1; printf 'move %s %s\n' "$1" "$2" >&9; sleep 0.3
+    echo down >&9; sleep 0.1; echo up >&9; sleep 0.8
+}
+# The dialog, with the book on this computer chosen: one of the file's cards is in it already.
+key_import() {
+    vdesk sh wtype -M ctrl -M shift -k i -m shift -m ctrl > /dev/null; sleep 1
+    [ "$W" = 1080 ] || return 0
+    tap 415 388
+    tap 415 "${IMPORT_BOOK_Y:-480}"
+}
 key_shortcuts() { chord ctrl question; }
 key_sidebar() { keys F9; }
 key_search_open() { chord ctrl f; }

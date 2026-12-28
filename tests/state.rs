@@ -1186,3 +1186,24 @@ fn what_was_open_comes_back_and_a_contact_that_is_gone_is_not_mentioned() {
     assert_eq!(s.selected(), None);
     assert!(!s.card_gone);
 }
+
+#[test]
+fn the_lock_is_only_for_a_book_that_opened_read_only() {
+    let mut s = loaded();
+    assert!(s.book("w").unwrap().read_only());
+    assert!(!s.book("p").unwrap().read_only());
+    // Not open yet: EDS has not said whether it can be written.
+    for status in [Status::Loading, Status::NeedsSignIn, Status::Error] {
+        s.apply_events([Event::BookChanged(book("w", "Work", false, status))]);
+        assert!(!s.book("w").unwrap().read_only(), "{status:?}");
+    }
+    // Waiting for a password while the account is not yet known to be signed out.
+    s.set_accounts(vec![Account {
+        uid: "acct-w".into(),
+        name: "Work".into(),
+        provider: String::new(),
+        state: Health::Fine,
+    }]);
+    s.apply_events([Event::BookChanged(book("w", "Work", false, Status::NeedsSignIn))]);
+    assert!(!s.book("w").unwrap().read_only());
+}

@@ -1,4 +1,4 @@
-<img src="https://kuiperbelt.dev/img/app-contacts.svg" alt="" width="96" align="right">
+<img src="res/dev.kuiperbelt.Contacts.svg" alt="" width="96" align="right">
 
 # Contacts
 

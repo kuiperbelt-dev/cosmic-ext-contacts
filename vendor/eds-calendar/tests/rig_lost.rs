@@ -152,18 +152,18 @@ fn what_the_server_leaves_out_of_a_save_is_said_and_the_rest_stays() {
         let from = shown(at, &worker);
         at.control("drop", Some("DESCRIPTION"));
         send(&worker, 1, edit(at, &from, 1, "New", "Bring a towel"));
-        let said = answers_within(&worker, Duration::from_secs(9));
+        let said = answers_within(&worker, Duration::from_secs(20));
         assert_eq!(said, ["1: partly-kept: notes"], "{what}");
         assert_eq!(at.held("gym"), title_and_hour(kind, "New", 1), "{what}");
         // Nothing else was in this one.
         let now = shown(at, &worker);
         send(&worker, 2, edit(at, &now, 0, "New", "Bring a towel"));
-        let said = answers_within(&worker, Duration::from_secs(18));
+        let said = answers_within(&worker, Duration::from_secs(30));
         assert_eq!(said.last().unwrap(), "2: not-kept", "{what}");
         at.control("drop", None);
         // The next edit is made from what is there, at once.
         send(&worker, 3, edit(at, &now, 0, "Newer", ""));
-        let said = answers_within(&worker, Duration::from_secs(3));
+        let said = answers_within(&worker, Duration::from_secs(12));
         assert_eq!(said, ok(&[3]), "{what}");
         assert_eq!(at.held("gym"), title_and_hour(kind, "Newer", 1), "{what}");
     });

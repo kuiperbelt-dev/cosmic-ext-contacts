@@ -221,7 +221,7 @@ The identifiers are those of EDS.
 
 ## Troubleshooting
 
-**"Contacts service isn't available".** Install the `evolution-data-server` package and press **Try again**.
+**"Your contacts can’t be opened".** Install the `evolution-data-server` package and press **Try again**.
 
 **"… needs you to sign in again".** The account's sign-in ran out, or the system lost it. Press **Sign in…** and sign
 in in Online Accounts.

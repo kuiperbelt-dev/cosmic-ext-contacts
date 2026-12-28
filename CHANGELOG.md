@@ -1,6 +1,6 @@
 # Contacts changelog
 
-## 0.2.2 (not released yet)
+## 0.2.2 (2026-12-27)
 
 - People are sorted by last name unless you choose first name in Settings.
 - Settings, keyboard shortcuts and About open beside the list and the card when the window has room.

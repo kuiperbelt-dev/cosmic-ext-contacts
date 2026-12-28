@@ -7,7 +7,7 @@ use cosmic::iced::{Alignment, Length};
 use cosmic::widget::menu::{Item, ItemHeight, ItemWidth};
 use cosmic::widget::{self, button, column, container, icon, mouse_area, row, text};
 use cosmic::{Element, theme};
-use cosmic_ext_parts::{empty, search, sidebar};
+use cosmic_ext_parts::{empty, list_head, search, sidebar};
 use eds::{Status, Unavailable};
 use eds_calendar::sign_in::Lists;
 
@@ -178,10 +178,9 @@ fn search_box(app: &App, form: search::Form) -> Element<'_, Message> {
     )
 }
 
-/// The right end of the header: the magnifier of a narrow window, and New.
+/// The right end of the header: the magnifier of a narrow window.
 pub fn header_end(app: &App) -> Vec<Element<'_, Message>> {
-    let on = (app.ed.session.is_none()).then_some(Message::Edit(EditMsg::New));
-    let mut v = Vec::with_capacity(2);
+    let mut v = Vec::with_capacity(1);
     // It stays while the box is open, so the header keeps its places. Over a card the back button needs the room, or
     // the menus would find none in the narrowest windows.
     let narrow = !matches!(app.search_form(), search::Form::Header(_));
@@ -191,12 +190,6 @@ pub fn header_end(app: &App) -> Vec<Element<'_, Message>> {
             Message::Menu(MenuAction::Find),
         ));
     }
-    v.push(
-        button::standard(fl!("new-contact"))
-            .leading_icon(icon::from_name("list-add-symbolic").size(16))
-            .on_press_maybe(on)
-            .into(),
-    );
     v
 }
 
@@ -271,7 +264,7 @@ pub fn content(app: &App) -> Element<'_, Message> {
                 list_pane(app, Length::Fill),
             ))
         } else {
-            (!card).then(|| message_pane(app))
+            (!card).then(|| message_pane(app, list_w))
         },
         both.then(|| divider(app, Divider::List)),
         card.then(|| framed(app, Zone::Card, Length::Fill, card_pane(app))),
@@ -588,11 +581,8 @@ fn message(app: &App) -> Option<Element<'static, Message>> {
                 .then(|| (fl!("sign-in"), Message::OpenAccounts));
             empty::page("dialog-warning-symbolic", fl!("empty-sign-in")).buttons(sign_in)
         }
-        ListView::EmptyScope => {
-            // A new contact lands here only when this is a book that takes one.
-            let takes = matches!(&st.nav, Nav::Book(uid) if app.writable_books().1.contains(uid));
-            empty::page("system-users-symbolic", fl!("empty-scope")).buttons(takes.then(new))
-        }
+        ListView::EmptyScope => empty::page("system-users-symbolic", fl!("empty-scope"))
+            .buttons(takes_new(app).then(new)),
         ListView::BookFailed => empty::page(
             "dialog-error-symbolic",
             fl!("book-failed", books = failed_names(st)),
@@ -611,13 +601,35 @@ fn message(app: &App) -> Option<Element<'static, Message>> {
     Some(page.view())
 }
 
+/// A new contact lands in the place shown only when it is a book that takes one.
+fn takes_new(app: &App) -> bool {
+    matches!(&app.state.nav, Nav::Book(uid) if app.writable_books().1.contains(uid))
+}
+
+/// The row at the top of the list: the name of the place shown, and New.
+fn title_row(app: &App) -> Element<'_, Message> {
+    let sp = theme::spacing();
+    let st = &app.state;
+    let title = st.scope_name().unwrap_or_else(|| fl!("nav-all"));
+    // An empty book's message has the button itself.
+    let offered =
+        st.list_view() == ListView::EmptyScope && st.sign_in_books().is_empty() && takes_new(app);
+    let new = (!offered).then(|| {
+        let on = (app.ed.session.is_none()).then_some(Message::Edit(EditMsg::New));
+        list_head::new_button(fl!("new-contact"), on)
+    });
+    container(list_head::view(title, new))
+        .padding([sp.space_xxs, sp.space_xs, 0, sp.space_xs])
+        .into()
+}
+
 fn list_pane(app: &App, width: Length) -> Element<'_, Message> {
     let sp = theme::spacing();
     let form = app.search_form();
     let search = (form == search::Form::Line).then(|| search_box(app, form));
     let [failed, service] = banners(app);
     account_bar::slots::under(
-        [search, failed, service],
+        [search, failed, service, Some(title_row(app))],
         sp.space_xxs.into(),
         message(app).unwrap_or_else(|| rows(app)),
     )
@@ -634,11 +646,16 @@ fn failed_names(st: &crate::state::State) -> String {
         .join(", ")
 }
 
-/// With no rows to list, one message is centered over the list and card panes together.
-fn message_pane(app: &App) -> Element<'_, Message> {
+/// With no rows to list, one message is centered over the list and card panes together. The list's title row
+/// stays where the list has it.
+fn message_pane(app: &App, list_w: f32) -> Element<'_, Message> {
     let sp = theme::spacing();
+    let [failed, service] = banners(app);
+    let head = container(title_row(app))
+        .padding(FOCUS_RING)
+        .width(Length::Fixed(list_w));
     account_bar::slots::under(
-        banners(app),
+        [failed, service, Some(head.into())],
         sp.space_xxs.into(),
         message(app).expect("there is a message when there are no rows"),
     )

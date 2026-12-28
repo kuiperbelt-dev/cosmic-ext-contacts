@@ -54,7 +54,7 @@ for theme in dark light; do
     check "Sign in… on the bar opens Online Accounts ($theme)" opened 1
     # The first contact of a signed-out account, and its edit form.
     click ${BOOK_X:-90} ${BOOK_Y:-281}
-    click ${ROW_X:-380} ${ROW_Y:-216}
+    click ${ROW_X:-380} ${ROW_Y:-264}
     vdesk sh wtype -M ctrl -k e -m ctrl > /dev/null; sleep 1.2
     shotas "account-edit-$theme"
     vdesk key Escape > /dev/null; sleep 1.0

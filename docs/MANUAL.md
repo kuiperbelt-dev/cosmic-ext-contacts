@@ -40,8 +40,8 @@ each. Beside a book:
 - a warning sign means it needs you to sign in again, or could not be opened
 - a network sign means it is offline
 
-The list is in the middle and the card of the selected contact is on the right. Drag the lines between them to change
-their widths; double-click a line to reset it.
+The list is in the middle, with **+ New** at the top, and the card of the selected contact is on the right. Drag the
+lines between them to change their widths; double-click a line to reset it.
 
 In a narrow window there is one pane at a time, with a Back button on the card. The search is behind the magnifier in
 the header.

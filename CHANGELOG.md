@@ -1,5 +1,9 @@
 # Contacts changelog
 
+## 0.2.3 (not released yet)
+
+- **+ New** is at the top of the list now.
+
 ## 0.2.2 (2026-12-27)
 
 - People are sorted by last name unless you choose first name in Settings.

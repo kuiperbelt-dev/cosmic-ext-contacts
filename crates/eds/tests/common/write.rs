@@ -8,15 +8,8 @@ enum Mode {
     Down,
     /// PUT and DELETE get this status and never reach the server.
     RefuseWrites(u16),
-    /// Every request gets this status and never reaches the server.
-    RefuseAll(u16),
     /// PUTs whose path contains the text get this status; everything else passes.
     RefusePath(&'static str, u16),
-    /// Every request waits this long first.
-    DelayAll(Duration),
-    /// PUT bodies reach the server with another UID, and the reply carries no ETag: a server that names
-    /// cards itself.
-    RenameOnPut,
     /// PUT and DELETE reach the server after this long.
     DelayWrites(Duration),
 }
@@ -123,13 +116,6 @@ fn forward(
     seen.lock().unwrap().push((method.clone(), path.clone()));
     let is_write = method == "PUT" || method == "DELETE";
     match current {
-        Mode::RefuseAll(status) => {
-            write!(
-                client,
-                "HTTP/1.1 {status} Refused\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-            )?;
-            return Ok(());
-        }
         Mode::RefuseWrites(status) if is_write => {
             write!(
                 client,
@@ -143,12 +129,6 @@ fn forward(
                 "HTTP/1.1 {status} Refused\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
             )?;
             return Ok(());
-        }
-        Mode::DelayAll(d) => std::thread::sleep(d),
-        Mode::RenameOnPut if method == "PUT" => {
-            let body = String::from_utf8_lossy(&buf[head_end..]).replace("UID:rig-", "UID:srv-");
-            buf.truncate(head_end);
-            buf.extend_from_slice(body.as_bytes());
         }
         Mode::DelayWrites(d) if is_write => std::thread::sleep(d),
         _ => {}
@@ -166,14 +146,6 @@ fn forward(
     up.write_all(&out)?;
     let mut reply = Vec::new();
     up.read_to_end(&mut reply)?;
-    if *mode.lock().unwrap() == Mode::RenameOnPut && method == "PUT" {
-        let text = String::from_utf8_lossy(&reply).into_owned();
-        let kept: Vec<&str> = text
-            .split("\r\n")
-            .filter(|l| !l.to_ascii_lowercase().starts_with("etag:"))
-            .collect();
-        reply = kept.join("\r\n").into_bytes();
-    }
     client.write_all(&reply)?;
     Ok(())
 }

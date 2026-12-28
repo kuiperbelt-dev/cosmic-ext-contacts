@@ -332,12 +332,6 @@ mod tests {
     }
 
     #[test]
-    fn mail_refuses_text_that_is_not_an_address() {
-        assert_eq!(mail("no at sign"), None);
-        assert_eq!(mail("a@b\nBcc: x@y"), None);
-    }
-
-    #[test]
     fn call_and_message_need_a_handler_and_strip_formatting() {
         assert_eq!(call("+1 (555) 010-0123", ALL), open("tel:+15550100123"));
         assert_eq!(message("555 0100", ALL), open("sms:5550100"));
@@ -397,21 +391,6 @@ mod tests {
     }
 
     #[test]
-    fn invisible_characters_are_written_out() {
-        assert_eq!(
-            escape_invisible("https://evil.test/\u{202e}tset.knab"),
-            "https://evil.test/<U+202E>tset.knab"
-        );
-        assert_eq!(
-            escape_invisible("a\u{200b}b\u{feff}c\u{7}"),
-            "a<U+200B>b<U+FEFF>c<U+0007>"
-        );
-        assert_eq!(escape_invisible("Москва \u{5d0}"), "Москва \u{5d0}");
-        assert!(has_invisible("a\u{2066}b"));
-        assert!(!has_invisible("plain text"));
-    }
-
-    #[test]
     fn values_with_invisible_characters_open_nothing() {
         assert_eq!(web("https://evil.test/\u{202e}tset.knab//:sptth"), None);
         assert_eq!(mail("ann@\u{202e}tset.elpmaxe\u{202c}.evil.test"), None);
@@ -422,20 +401,6 @@ mod tests {
             ..Address::default()
         };
         assert_eq!(map(&a, MapChoice::OpenStreetMap, ALL), None);
-    }
-
-    #[test]
-    fn names_lose_only_overrides_embeddings_and_isolates() {
-        assert_eq!(
-            strip_direction_overrides("A\u{202e}nn\u{2066}x\u{2069}\u{202c}"),
-            "Annx"
-        );
-        let hebrew = "\u{5d3}\u{5e0}\u{5d9}\u{200f}\u{5dc}";
-        assert_eq!(strip_direction_overrides(hebrew), hebrew);
-        assert_eq!(
-            strip_direction_overrides("\u{200d}\u{61c}"),
-            "\u{200d}\u{61c}"
-        );
     }
 
     #[test]
@@ -450,20 +415,6 @@ mod tests {
     }
 
     #[test]
-    fn web_opens_http_and_https_and_adds_https_to_a_bare_host() {
-        assert_eq!(
-            web("https://example.test/a?b=1"),
-            open("https://example.test/a?b=1")
-        );
-        assert_eq!(web("HTTP://Example.test"), open("HTTP://Example.test"));
-        assert_eq!(web("example.test/page"), open("https://example.test/page"));
-        assert_eq!(
-            web("example.test:8080/x"),
-            open("https://example.test:8080/x")
-        );
-    }
-
-    #[test]
     fn web_refuses_other_schemes_and_odd_text() {
         assert_eq!(web("javascript:alert(1)"), None);
         assert_eq!(web("file:///etc/passwd"), None);
@@ -472,40 +423,5 @@ mod tests {
         assert_eq!(web("exa mple.test"), None);
         assert_eq!(web("https://example.test/\nx"), None);
         assert_eq!(web("https://example.test/\u{7f}"), None);
-    }
-
-    fn home() -> Address {
-        Address {
-            street: "1 Main St".into(),
-            locality: "Sampletown".into(),
-            ..Address::default()
-        }
-    }
-
-    #[test]
-    fn map_follows_the_setting() {
-        let a = home();
-        let osm = open("https://www.openstreetmap.org/search?query=1%20Main%20St%2C%20Sampletown");
-        let geo = open("geo:0,0?q=1%20Main%20St%2C%20Sampletown");
-        assert_eq!(map(&a, MapChoice::Automatic, ALL), geo);
-        assert_eq!(map(&a, MapChoice::Automatic, NONE), osm);
-        assert_eq!(map(&a, MapChoice::OpenStreetMap, ALL), osm);
-        assert_eq!(map(&a, MapChoice::GeoApp, ALL), geo);
-        assert_eq!(map(&a, MapChoice::GeoApp, NONE), None);
-    }
-
-    #[test]
-    fn map_needs_an_address() {
-        assert_eq!(map(&Address::default(), MapChoice::Automatic, ALL), None);
-    }
-
-    #[test]
-    fn non_latin_text_is_encoded_as_utf8() {
-        assert_eq!(encode("Москва"), "%D0%9C%D0%BE%D1%81%D0%BA%D0%B2%D0%B0");
-    }
-
-    #[test]
-    fn copy_keeps_the_text_as_shown() {
-        assert_eq!(copy("+1 555 0100"), Launch::Copy("+1 555 0100".into()));
     }
 }

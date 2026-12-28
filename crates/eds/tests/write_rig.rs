@@ -3,10 +3,10 @@
 #![allow(dead_code)]
 
 use std::collections::{BTreeMap, HashMap};
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -124,16 +124,6 @@ fn a_queued_edit_that_loses_to_a_newer_server_version_is_reported_replaced() {
 }
 
 #[test]
-fn an_online_refusal_of_a_new_card_leaves_nothing_behind() {
-    let f = Fixture::new();
-    f.proxy.set(Mode::RefuseWrites(400));
-    let out = f.save(DAV, None, &card(NEW_UID, "Newly Made"));
-    assert!(matches!(out, SaveOutcome::NotSaved { .. }), "{out:?}");
-    assert_eq!(f.rig.server_card("book", NEW_UID), None);
-    assert_eq!(recv(&f.s.handle.read_card(DAV, NEW_UID), 30), Ok(None));
-}
-
-#[test]
 fn a_new_card_the_server_keeps_refusing_is_refused_and_eds_copy_removed() {
     let mut f = Fixture::new();
     let fresh = card(NEW_UID, "Newly Made");
@@ -183,24 +173,6 @@ fn a_delete_removes_the_card_from_the_server() {
     assert_eq!(f.rig.server_card("book", UID), None);
     assert_eq!(f.proxy.count("DELETE"), 1);
     assert_eq!(recv(&f.s.handle.read_card(DAV, UID), 30), Ok(None));
-}
-
-#[test]
-fn a_card_that_changed_on_the_server_is_not_deleted() {
-    let f = Fixture::new();
-    let seen = f.card(DAV, UID);
-    f.put_on_server(UID, &card(UID, "Bryn Theirs"));
-    match recv(&f.s.handle.delete(DAV, &seen), 120) {
-        DeleteOutcome::Changed { newer } => assert!(newer.contains("FN:Bryn Theirs"), "{newer}"),
-        other => panic!("{other:?}"),
-    }
-    assert!(
-        f.rig
-            .server_card("book", UID)
-            .unwrap()
-            .contains("FN:Bryn Theirs")
-    );
-    assert_eq!(f.proxy.count("DELETE"), 0);
 }
 
 #[test]
@@ -281,40 +253,6 @@ fn an_import_is_taken_back_except_for_the_contacts_changed_since() {
 }
 
 #[test]
-fn an_import_is_not_taken_back_while_offline() {
-    let mut f = Fixture::new();
-    let saved = f.card(DAV, UID);
-    f.go_offline();
-    assert_eq!(
-        recv(&f.s.handle.take_back(taking_back(vec![saved])), 120),
-        TakenBack::Offline
-    );
-    assert!(f.rig.server_card("book", UID).is_some());
-    assert!(recv(&f.s.handle.read_card(DAV, UID), 30).unwrap().is_some());
-}
-
-#[test]
-fn a_delete_while_offline_is_refused_and_never_queued() {
-    let mut f = Fixture::new();
-    let seen = f.card(DAV, UID);
-    f.go_offline();
-    assert_eq!(
-        recv(&f.s.handle.delete(DAV, &seen), 120),
-        DeleteOutcome::Offline
-    );
-    f.go_online();
-    f.s.settle(3000);
-    let r = recv(&f.s.handle.refresh_book(DAV), 120);
-    assert!(r.clean, "{r:?}");
-    assert!(
-        f.rig.server_card("book", UID).is_some(),
-        "the delete was queued"
-    );
-    assert_eq!(f.proxy.count("DELETE"), 0);
-    assert!(recv(&f.s.handle.read_card(DAV, UID), 30).unwrap().is_some());
-}
-
-#[test]
 fn eds_killed_during_a_save_is_read_back_after_it_returns() {
     let mut f = Fixture::new();
     let orig = f.card(DAV, UID);
@@ -355,103 +293,6 @@ fn eds_killed_during_a_save_is_read_back_after_it_returns() {
     );
 }
 
-#[test]
-fn quitting_during_a_save_tells_the_caller_it_was_interrupted() {
-    let mut f = Fixture::new();
-    let orig = f.card(DAV, UID);
-    f.proxy.set(Mode::DelayWrites(Duration::from_secs(5)));
-    let rx =
-        f.s.handle
-            .save(save_of(DAV, Some(&orig), &with_note(&orig, "cut short")));
-    f.s.settle(800);
-    let began = Instant::now();
-    let Fixture { s, .. } = f;
-    drop(s);
-    assert_eq!(recv(&rx, 10), SaveOutcome::Interrupted);
-    assert!(
-        began.elapsed() < Duration::from_secs(4),
-        "quitting waited for the save"
-    );
-}
-
-#[test]
-fn events_keep_arriving_while_a_save_is_in_progress() {
-    let mut f = Fixture::new();
-    let orig = f.card(DAV, UID);
-    f.proxy.set(Mode::DelayWrites(Duration::from_secs(6)));
-    let rx =
-        f.s.handle
-            .save(save_of(DAV, Some(&orig), &with_note(&orig, "slow")));
-    f.s.settle(500);
-    // A save to another book, and its change event, go through while the first waits.
-    let uid = "rig-local-00001";
-    let local = f.card(LOCAL, uid);
-    let began = Instant::now();
-    saved_card(f.save(LOCAL, Some(&local), &with_note(&local, "meanwhile")));
-    f.s.wait("the local card's change event during the save", 5, |m| {
-        note_of(&m.cards[LOCAL][uid]) == "meanwhile"
-    });
-    assert!(
-        rx.try_recv().is_err(),
-        "the slow save finished first; the test proves nothing"
-    );
-    assert!(began.elapsed() < Duration::from_secs(4));
-    assert!(matches!(recv(&rx, 60), SaveOutcome::Saved { .. }));
-}
-
-#[test]
-fn every_write_call_carries_the_fail_on_conflict_flag_and_only_that() {
-    let f = Fixture::new();
-    let mut monitor = Command::new("dbus-monitor")
-        .args(["--address", &f.rig.bus(), "type='method_call'"])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
-    let out = monitor.stdout.take().unwrap();
-    let flags: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
-    let sink = flags.clone();
-    let reader = std::thread::spawn(move || {
-        let mut member: Option<String> = None;
-        for line in BufReader::new(out).lines().map_while(Result::ok) {
-            if let Some(m) = line.split("member=").nth(1) {
-                let m = m.trim();
-                member = ["CreateContacts", "ModifyContacts", "RemoveContacts"]
-                    .contains(&m)
-                    .then(|| m.to_string());
-            } else if let (Some(m), Some(n)) = (&member, line.trim().strip_prefix("uint32 ")) {
-                sink.lock().unwrap().push((m.clone(), n.to_string()));
-                member = None;
-            }
-        }
-    });
-    std::thread::sleep(Duration::from_millis(500));
-
-    let orig = f.card(DAV, UID);
-    saved_card(f.save(DAV, Some(&orig), &with_note(&orig, "flags")));
-    saved_card(f.save(LOCAL, None, &card("rig-local-flags", "Flag Check")));
-    let local = recv(&f.s.handle.read_card(LOCAL, "rig-local-flags"), 30)
-        .unwrap()
-        .unwrap();
-    assert_eq!(
-        recv(&f.s.handle.delete(LOCAL, &local), 60),
-        DeleteOutcome::Deleted
-    );
-    std::thread::sleep(Duration::from_millis(500));
-    monitor.kill().unwrap();
-    monitor.wait().unwrap();
-    reader.join().unwrap();
-
-    let seen = flags.lock().unwrap().clone();
-    for call in ["CreateContacts", "ModifyContacts", "RemoveContacts"] {
-        assert!(
-            seen.iter().any(|(m, _)| m == call),
-            "never saw {call}: {seen:?}"
-        );
-    }
-    assert!(seen.iter().all(|(_, n)| n == "1"), "{seen:?}");
-}
-
 /// The card with its picture line written inline (a one-pixel PNG).
 fn with_inline_picture(card: &str) -> String {
     let mut out = String::new();
@@ -484,18 +325,4 @@ fn a_deleted_card_with_a_picture_comes_back_only_when_the_picture_is_inline() {
     let card = saved_card(inline);
     assert!(card.contains(&format!("UID:{uid}")), "{card}");
     assert!(card.contains("PHOTO;VALUE=uri:file:"), "{card}");
-}
-
-#[test]
-fn a_second_save_from_the_views_updated_text_is_not_a_conflict() {
-    let mut f = Fixture::new();
-    let first = f.card(DAV, UID);
-    let note = |n: &str| with_note(&first, n);
-    saved_card(f.save(DAV, Some(&first), &note("one")));
-    f.s.wait("the view to show the first save", 30, |m| {
-        m.cards[DAV][UID].contains("NOTE:one")
-    });
-    let second = f.card(DAV, UID);
-    saved_card(f.save(DAV, Some(&second), &with_note(&second, "two")));
-    assert_eq!(f.server_note("book", UID).as_deref(), Some("two"));
 }

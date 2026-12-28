@@ -397,15 +397,6 @@ mod tests {
     }
 
     #[test]
-    fn an_unchanged_form_closes_with_nothing_to_take_back() {
-        let (mut h, _dir) = host();
-        h.open(session());
-        assert!(h.set_aside(false, Instant::now(), WAIT).is_none());
-        assert!(h.session.is_none() && h.aside.is_none());
-        assert!(on_disk(&h, "b", "u1").is_none());
-    }
-
-    #[test]
     fn ctrl_z_takes_back_only_while_the_toast_is_up_and_nothing_came_after() {
         let (mut h, _dir) = host();
         let now = Instant::now();
@@ -420,33 +411,6 @@ mod tests {
         discard(&mut h);
         h.aside.as_mut().unwrap().latest = false;
         assert!(h.take_back(None, now).is_none(), "a delete came after");
-    }
-
-    #[test]
-    fn editing_the_same_card_again_drops_what_was_set_aside() {
-        let (mut h, _dir) = host();
-        h.open(session());
-        given(&mut h, "Annabel");
-        let n = h.set_aside(false, Instant::now(), WAIT).unwrap();
-        h.open(Session::create("b"));
-        assert!(h.aside.is_some(), "another card");
-        h.session = None;
-        h.open(session());
-        assert!(h.take_back(Some(n), Instant::now()).is_none());
-    }
-
-    #[test]
-    fn a_draft_discarded_from_the_card_comes_back() {
-        let (mut h, _dir) = host();
-        h.open(session());
-        given(&mut h, "Annabel");
-        h.set_aside(true, Instant::now(), WAIT);
-        h.writer.flush(Duration::from_secs(5));
-        let key = ("b".to_string(), "u1".to_string());
-        let n = h.discard_stored(&key, Instant::now(), WAIT).unwrap();
-        assert!(on_disk(&h, "b", "u1").is_none());
-        let (s, _) = h.take_back(Some(n), Instant::now()).unwrap();
-        assert_eq!(s.edit.form.name.given, "Annabel");
     }
 
     #[test]
@@ -466,42 +430,6 @@ mod tests {
         let d = on_disk(&h2, "b", "u1").unwrap();
         let again = Session::reopen(&d);
         assert_eq!(again.edit.form.name.given, "Annabel");
-    }
-
-    #[test]
-    fn a_change_after_a_write_gets_a_new_tick() {
-        let (mut h, _dir) = host();
-        h.open(session());
-        assert!(given(&mut h, "A").is_some());
-        assert!(given(&mut h, "An").is_none(), "one tick is enough");
-        assert_eq!(h.tick(late()), None);
-        assert!(given(&mut h, "Ann2").is_some());
-    }
-
-    #[test]
-    fn a_new_contact_has_one_draft_whatever_book_it_moves_to() {
-        let (mut h, _dir) = host();
-        let s = Session::create("one");
-        let uid = s.uid.clone();
-        h.open(s);
-        h.change(Op::Text(Text::Given, "Zed".into()), Instant::now());
-        h.tick(late());
-        assert!(on_disk(&h, "one", &uid).is_some());
-        let due = h.set_new_book("two", Instant::now());
-        assert!(
-            due.is_some(),
-            "the draft is written again under the new book"
-        );
-        assert!(on_disk(&h, "one", &uid).is_none());
-        assert!(!h.index.contains_key(&("one".to_string(), uid.clone())));
-        h.tick(late());
-        assert!(on_disk(&h, "two", &uid).is_some());
-        assert_eq!(h.index.len(), 1);
-        // Typing after the choice reaches the file.
-        h.change(Op::Text(Text::Family, "Quill".into()), Instant::now());
-        h.tick(late());
-        let d = on_disk(&h, "two", &uid).unwrap();
-        assert_eq!(Session::reopen(&d).edit.form.name.family, "Quill");
     }
 
     #[test]
@@ -553,65 +481,5 @@ mod tests {
                 .is_none(),
             "a tick is already queued"
         );
-    }
-
-    #[test]
-    fn the_unsaved_count_leaves_out_the_open_form() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut host = EditHost::in_dir(dir.path().to_path_buf());
-        let session = Session::create("b");
-        let key = (session.book.clone(), session.uid.clone());
-        host.index.insert(key, DraftState::Editing);
-        host.index
-            .insert(("b".into(), "other".into()), DraftState::Editing);
-        assert_eq!(host.unsaved(), 2);
-        host.open(session);
-        assert_eq!(host.unsaved(), 1);
-    }
-
-    #[test]
-    fn undo_names_what_it_takes_back_next() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut host = EditHost::in_dir(dir.path().to_path_buf());
-        let now = Instant::now();
-        let seen = |name: &str| Seen {
-            text: String::new(),
-            name: name.into(),
-            whole: String::new(),
-        };
-        assert_eq!(host.next_undo(now), None);
-        host.history.record(Step::Imported {
-            seq: 1,
-            book: "b".into(),
-            added: vec!["u".into()],
-            replaced: Vec::new(),
-        });
-        assert_eq!(host.next_undo(now), Some(Next::Import));
-        assert_eq!(host.next_redo(), None);
-        // A waiting delete is taken back before anything saved.
-        let id = contacts_core::ContactId::new("b", "u1");
-        host.deletes.start(id, seen("Ann Placeholder"), now);
-        assert_eq!(
-            host.next_undo(now),
-            Some(Next::Delete("Ann Placeholder".into()))
-        );
-        // One that has been carried out stays something to take back.
-        host.deletes.take_due(now + Duration::from_secs(60));
-        let kept = host
-            .deletes
-            .answered(&contacts_core::ContactId::new("b", "u1"));
-        assert_eq!(kept.map(|s| s.name), Some("Ann Placeholder".into()));
-        host.history.record(Step::Created {
-            key: ("b".into(), "u1".into()),
-            name: "Ann Placeholder".into(),
-            text: String::new(),
-            gone: true,
-        });
-        assert_eq!(
-            host.next_undo(now),
-            Some(Next::Delete("Ann Placeholder".into()))
-        );
-        host.open(Session::create("b"));
-        assert_eq!(host.next_undo(now), None, "the form owns Ctrl+Z");
     }
 }

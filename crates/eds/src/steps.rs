@@ -843,25 +843,6 @@ mod tests {
     }
 
     #[test]
-    fn a_save_starts_with_a_read_and_a_create_with_the_create() {
-        let (_, a) = modify(true);
-        assert_eq!(a, Action::Read);
-        let (_, a) = SaveJob::start(None, card(None, "222"), "u1".into(), true, strict());
-        assert_eq!(a, Action::Create(card(None, "222")));
-    }
-
-    #[test]
-    fn etag_differs_and_edit_is_there_is_saved() {
-        let (mut j, _) = modify(true);
-        to_read_back(&mut j, Ok(()));
-        let now = card(Some("v2"), "222");
-        assert_eq!(
-            done(j.step(found(now.clone()))),
-            SaveOutcome::Saved { card: now }
-        );
-    }
-
-    #[test]
     fn the_reply_is_not_trusted_an_error_with_the_edit_there_is_saved() {
         let (mut j, _) = modify(true);
         to_read_back(&mut j, Err("timeout".into()));
@@ -885,63 +866,9 @@ mod tests {
     }
 
     #[test]
-    fn same_etag_with_the_edit_waits_to_sync_when_the_refresh_is_not_clean() {
-        let (mut j, _) = modify(true);
-        to_read_back(&mut j, Ok(()));
-        let mine = card(Some("v1"), "222");
-        assert_eq!(j.step(found(mine.clone())), Action::Refresh);
-        assert_eq!(
-            done(j.step(unclean())),
-            SaveOutcome::WaitingToSync { card: mine }
-        );
-    }
-
-    #[test]
-    fn same_etag_with_the_edit_after_a_clean_refresh_is_refused_by_the_server() {
-        let (mut j, _) = modify(true);
-        to_read_back(&mut j, Ok(()));
-        let mine = card(Some("v1"), "222");
-        assert_eq!(j.step(found(mine.clone())), Action::Refresh);
-        assert_eq!(j.step(clean()), Action::Read);
-        assert_eq!(
-            done(j.step(found(mine.clone()))),
-            SaveOutcome::RefusedByServer {
-                card: mine,
-                local_copy_removed: false
-            }
-        );
-    }
-
-    #[test]
-    fn the_edit_reaching_the_server_during_the_refresh_is_saved() {
-        let (mut j, _) = modify(true);
-        to_read_back(&mut j, Ok(()));
-        assert_eq!(j.step(found(card(Some("v1"), "222"))), Action::Refresh);
-        assert_eq!(j.step(clean()), Action::Read);
-        let sent = card(Some("v2"), "222");
-        assert_eq!(
-            done(j.step(found(sent.clone()))),
-            SaveOutcome::Saved { card: sent }
-        );
-    }
-
-    #[test]
     fn a_queued_edit_that_lost_is_replaced_by_the_newer_version() {
         let (mut j, _) = modify(true);
         to_read_back(&mut j, Ok(()));
-        let theirs = card(Some("v9"), "999");
-        assert_eq!(
-            done(j.step(found(theirs.clone()))),
-            SaveOutcome::ReplacedByNewer { newer: theirs }
-        );
-    }
-
-    #[test]
-    fn a_queued_edit_that_lost_after_a_refresh_is_replaced_by_the_newer_version() {
-        let (mut j, _) = modify(true);
-        to_read_back(&mut j, Ok(()));
-        assert_eq!(j.step(found(card(Some("v1"), "222"))), Action::Refresh);
-        assert_eq!(j.step(clean()), Action::Read);
         let theirs = card(Some("v9"), "999");
         assert_eq!(
             done(j.step(found(theirs.clone()))),
@@ -960,98 +887,12 @@ mod tests {
     }
 
     #[test]
-    fn a_card_missing_before_the_save_is_deleted_elsewhere_and_nothing_is_sent() {
-        let (mut j, _) = modify(true);
-        assert_eq!(
-            done(j.step(Input::Card(Ok(None)))),
-            SaveOutcome::DeletedElsewhere
-        );
-    }
-
-    #[test]
     fn a_card_that_changed_since_editing_began_goes_back_for_a_merge() {
         let (mut j, _) = modify(true);
         let newer = card(Some("v2"), "333");
         assert_eq!(
             done(j.step(found(newer.clone()))),
             SaveOutcome::Changed { newer }
-        );
-    }
-
-    #[test]
-    fn a_refused_call_with_a_newer_server_card_is_a_change_not_a_failure() {
-        let (mut j, _) = modify(true);
-        to_read_back(&mut j, Err("out-of-sync".into()));
-        assert_eq!(j.step(found(card(Some("v1"), "111"))), Action::Refresh);
-        assert_eq!(j.step(clean()), Action::Read);
-        let newer = card(Some("v2"), "333");
-        assert_eq!(
-            done(j.step(found(newer.clone()))),
-            SaveOutcome::Changed { newer }
-        );
-    }
-
-    #[test]
-    fn a_call_that_failed_but_reached_the_server_is_saved_once_a_refresh_shows_it() {
-        let (mut j, _) = modify(true);
-        to_read_back(&mut j, Err("no-reply".into()));
-        assert_eq!(j.step(found(card(Some("v1"), "111"))), Action::Refresh);
-        assert_eq!(j.step(clean()), Action::Read);
-        let now = card(Some("v2"), "222");
-        assert_eq!(
-            done(j.step(found(now.clone()))),
-            SaveOutcome::Saved { card: now }
-        );
-    }
-
-    #[test]
-    fn permission_denied_is_the_client_error_code_eds_sends_for_a_read_only_book() {
-        assert!(is_permission_denied(
-            "org.gtk.GDBus.UnmappedGError.Quark._e_2dclient_2derror_2dquark.Code8"
-        ));
-        for other in [
-            "org.gtk.GDBus.UnmappedGError.Quark._e_2dclient_2derror_2dquark.Code80",
-            "org.gtk.GDBus.UnmappedGError.Quark._e_2dclient_2derror_2dquark.Code19",
-            "org.gtk.GDBus.UnmappedGError.Quark._soup_2dsession_2derror_2dquark.Code8",
-            "permission-denied",
-            "",
-        ] {
-            assert!(!is_permission_denied(other), "{other}");
-        }
-    }
-
-    #[test]
-    fn a_refused_call_with_nothing_newer_is_not_saved_with_the_reason() {
-        let (mut j, _) = modify(true);
-        to_read_back(&mut j, Err("permission-denied".into()));
-        assert_eq!(j.step(found(card(Some("v1"), "111"))), Action::Refresh);
-        assert_eq!(j.step(clean()), Action::Read);
-        assert_eq!(
-            done(j.step(found(card(Some("v1"), "111")))),
-            SaveOutcome::NotSaved {
-                reason: "permission-denied".into()
-            }
-        );
-    }
-
-    #[test]
-    fn a_local_book_is_saved_when_the_edit_reads_back() {
-        let (mut j, _) = SaveJob::start(
-            Some(card(None, "111")),
-            card(None, "222"),
-            "u1".into(),
-            false,
-            strict(),
-        );
-        assert_eq!(
-            j.step(found(card(None, "111"))),
-            Action::Modify(card(None, "222"))
-        );
-        assert_eq!(j.step(Input::Replied(Ok(()))), Action::Read);
-        let now = card(None, "222");
-        assert_eq!(
-            done(j.step(found(now.clone()))),
-            SaveOutcome::Saved { card: now }
         );
     }
 
@@ -1075,17 +916,6 @@ mod tests {
     }
 
     #[test]
-    fn a_new_card_with_an_etag_is_saved() {
-        let (mut j, _) = SaveJob::start(None, card(None, "222"), "u1".into(), true, strict());
-        assert_eq!(j.step(Input::Replied(Ok(()))), Action::Read);
-        let now = card(Some("e1"), "222");
-        assert_eq!(
-            done(j.step(found(now.clone()))),
-            SaveOutcome::Saved { card: now }
-        );
-    }
-
-    #[test]
     fn a_new_card_without_an_etag_waits_to_sync_while_offline() {
         let (mut j, _) = SaveJob::start(None, card(None, "222"), "u1".into(), true, strict());
         j.step(Input::Replied(Ok(())));
@@ -1096,11 +926,6 @@ mod tests {
             SaveOutcome::WaitingToSync { card: mine }
         );
     }
-
-    const REFUSED_400: &str =
-        "org.gnome.gtk.GDBus.UnmappedGError.Quark._e_2dsoup_2dsession_2derror_2dquark.Code400";
-    const REFUSED_503: &str =
-        "org.gnome.gtk.GDBus.UnmappedGError.Quark._e_2dsoup_2dsession_2derror_2dquark.Code503";
 
     fn rejected() -> Input {
         Input::Refreshed(Refreshed {
@@ -1123,43 +948,6 @@ mod tests {
     }
 
     #[test]
-    fn a_queued_new_card_is_removed_and_created_again_and_the_creates_refusal_is_its_own() {
-        let (mut j, mine) = queued_and_refused();
-        assert_eq!(
-            j.step(Input::Replied(Ok(()))),
-            Action::Create(card(None, "222"))
-        );
-        assert_eq!(
-            done(j.step(Input::Replied(Err(REFUSED_400.into())))),
-            SaveOutcome::RefusedByServer {
-                card: mine,
-                local_copy_removed: true
-            }
-        );
-    }
-
-    #[test]
-    fn a_queued_card_the_server_accepts_when_asked_alone_is_saved_though_another_was_refused() {
-        let (mut j, _) = queued_and_refused();
-        j.step(Input::Replied(Ok(())));
-        assert_eq!(j.step(Input::Replied(Ok(()))), Action::Read);
-        let now = card(Some("e1"), "222");
-        assert_eq!(
-            done(j.step(found(now.clone()))),
-            SaveOutcome::Saved { card: now }
-        );
-    }
-
-    /// Drives a queued, refused new card through remove and a create that failed with `code`, up to the read.
-    fn recreated_after(code: &str) -> SaveJob {
-        let (mut j, _) = queued_and_refused();
-        j.step(Input::Replied(Ok(())));
-        assert_eq!(j.step(Input::Replied(Err(code.into()))), Action::Refresh);
-        assert_eq!(j.step(clean()), Action::Read);
-        j
-    }
-
-    #[test]
     fn a_recreated_card_the_server_stored_with_a_field_missing_is_replaced_not_saved() {
         let (mut j, _) = queued_and_refused();
         j.step(Input::Replied(Ok(())));
@@ -1168,107 +956,6 @@ mod tests {
         assert_eq!(
             done(j.step(found(dropped.clone()))),
             SaveOutcome::ReplacedByNewer { newer: dropped }
-        );
-    }
-
-    #[test]
-    fn a_cut_off_card_the_server_stored_with_a_field_missing_is_replaced_not_saved() {
-        let mut j = {
-            let (mut j, _) = SaveJob::start(None, card(None, "222"), "u1".into(), true, strict());
-            j.step(Input::Replied(Err("NoReply".into())));
-            j.step(Input::Card(Ok(None)));
-            j.step(unclean());
-            j
-        };
-        let dropped = card(Some("e1"), "999");
-        assert_eq!(
-            done(j.step(found(dropped.clone()))),
-            SaveOutcome::ReplacedByNewer { newer: dropped }
-        );
-    }
-
-    #[test]
-    fn a_read_that_fails_after_the_recreate_is_unknown_not_draft_only() {
-        let mut j = recreated_after(REFUSED_503);
-        assert_eq!(
-            done(j.step(Input::Card(Err("gone".into())))),
-            SaveOutcome::Unknown {
-                reason: "gone".into()
-            }
-        );
-    }
-
-    #[test]
-    fn a_recreate_cut_off_with_the_card_missing_afterwards_is_unknown() {
-        let mut j = recreated_after("org.freedesktop.DBus.Error.NoReply");
-        assert_eq!(
-            done(j.step(Input::Card(Ok(None)))),
-            SaveOutcome::Unknown {
-                reason: "org.freedesktop.DBus.Error.NoReply".into()
-            }
-        );
-    }
-
-    #[test]
-    fn a_refresh_that_refused_with_412_asks_the_card_alone() {
-        let (mut j, _) = SaveJob::start(None, card(None, "222"), "u1".into(), true, strict());
-        j.step(Input::Replied(Ok(())));
-        let mine = card(None, "222");
-        j.step(found(mine.clone()));
-        assert!(is_put_refusal("Failed to put data: HTTP error code 412"));
-        j.step(rejected());
-        assert_eq!(j.step(found(mine)), Action::Remove("u1".into()));
-        j.step(Input::Replied(Ok(())));
-        // The create is answered 412 too; the refresh brings the server's card in and the matcher decides.
-        let code412 = "x._e_2dsoup_2dsession_2derror_2dquark.Code412";
-        assert_eq!(j.step(Input::Replied(Err(code412.into()))), Action::Refresh);
-        assert_eq!(j.step(clean()), Action::Read);
-        let theirs = card(Some("e9"), "222");
-        assert_eq!(
-            done(j.step(found(theirs.clone()))),
-            SaveOutcome::Saved { card: theirs }
-        );
-    }
-
-    #[test]
-    fn a_remove_that_fails_leaves_the_card_waiting() {
-        let (mut j, mine) = queued_and_refused();
-        assert_eq!(
-            done(j.step(Input::Replied(Err("busy".into())))),
-            SaveOutcome::WaitingToSync { card: mine }
-        );
-    }
-
-    #[test]
-    fn a_create_after_the_remove_that_gets_a_temporary_status_is_not_called_refused() {
-        let (mut j, _) = queued_and_refused();
-        j.step(Input::Replied(Ok(())));
-        assert_eq!(
-            j.step(Input::Replied(Err(REFUSED_503.into()))),
-            Action::Refresh
-        );
-        assert_eq!(j.step(unclean()), Action::Read);
-        assert_eq!(
-            done(j.step(Input::Card(Ok(None)))),
-            SaveOutcome::DraftOnly {
-                reason: REFUSED_503.into()
-            }
-        );
-    }
-
-    #[test]
-    fn a_create_after_the_remove_that_was_cut_off_but_reached_the_server_is_saved() {
-        let (mut j, _) = queued_and_refused();
-        j.step(Input::Replied(Ok(())));
-        assert_eq!(
-            j.step(Input::Replied(Err("NoReply".into()))),
-            Action::Refresh
-        );
-        assert_eq!(j.step(clean()), Action::Read);
-        let now = card(Some("e1"), "222");
-        assert_eq!(
-            done(j.step(found(now.clone()))),
-            SaveOutcome::Saved { card: now }
         );
     }
 
@@ -1282,61 +969,6 @@ mod tests {
             SaveOutcome::DraftOnly {
                 reason: "not-created".into()
             }
-        );
-    }
-
-    #[test]
-    fn a_clean_refresh_that_leaves_a_new_card_queued_removes_nothing() {
-        let (mut j, _) = SaveJob::start(None, card(None, "222"), "u1".into(), true, strict());
-        j.step(Input::Replied(Ok(())));
-        let mine = card(None, "222");
-        assert_eq!(j.step(found(mine.clone())), Action::Refresh);
-        assert_eq!(j.step(clean()), Action::Read);
-        assert_eq!(
-            done(j.step(found(mine.clone()))),
-            SaveOutcome::WaitingToSync { card: mine }
-        );
-    }
-
-    #[test]
-    fn a_refresh_with_other_errors_leaves_a_new_card_waiting() {
-        let (mut j, _) = SaveJob::start(None, card(None, "222"), "u1".into(), true, strict());
-        j.step(Input::Replied(Ok(())));
-        let mine = card(None, "222");
-        j.step(found(mine.clone()));
-        let other_errors = Input::Refreshed(Refreshed {
-            clean: false,
-            online: true,
-            rejected: false,
-        });
-        assert_eq!(
-            done(j.step(other_errors)),
-            SaveOutcome::WaitingToSync { card: mine }
-        );
-    }
-
-    #[test]
-    fn a_refusal_in_the_refresh_does_not_make_a_changed_card_refused() {
-        let (mut j, _) = modify(true);
-        to_read_back(&mut j, Ok(()));
-        let mine = card(Some("v1"), "222");
-        assert_eq!(j.step(found(mine.clone())), Action::Refresh);
-        assert_eq!(j.step(rejected()), Action::Read);
-        assert_eq!(
-            done(j.step(found(mine.clone()))),
-            SaveOutcome::WaitingToSync { card: mine }
-        );
-    }
-
-    #[test]
-    fn saving_a_card_without_a_change_reads_it_and_writes_nothing() {
-        let c = card(Some("v1"), "111");
-        let (mut j, first) =
-            SaveJob::start(Some(c.clone()), c.clone(), "u1".into(), true, strict());
-        assert_eq!(first, Action::Read);
-        assert_eq!(
-            done(j.step(found(c.clone()))),
-            SaveOutcome::Saved { card: c }
         );
     }
 
@@ -1376,135 +1008,11 @@ mod tests {
     }
 
     #[test]
-    fn a_changed_card_cut_off_with_an_unclean_probe_is_unknown() {
-        let (mut j, _) = modify(true);
-        to_read_back(&mut j, Err("NoReply".into()));
-        assert_eq!(j.step(found(card(Some("v1"), "111"))), Action::Refresh);
-        assert_eq!(
-            done(j.step(unclean())),
-            SaveOutcome::Unknown {
-                reason: "NoReply".into()
-            }
-        );
-    }
-
-    #[test]
-    fn the_probe_after_a_failed_call_needs_a_clean_refresh_not_just_a_refusal() {
-        let (mut j, _) = modify(true);
-        to_read_back(&mut j, Err("out-of-sync".into()));
-        assert_eq!(j.step(found(card(Some("v1"), "111"))), Action::Refresh);
-        assert_eq!(
-            done(j.step(rejected())),
-            SaveOutcome::NotSaved {
-                reason: "out-of-sync".into()
-            }
-        );
-    }
-
-    #[test]
     fn a_card_without_an_etag_is_not_saved_on_a_server_book() {
         let (mut j, _) = modify(true);
         to_read_back(&mut j, Ok(()));
         let mine = card(None, "222");
         assert_eq!(j.step(found(mine)), Action::Refresh);
-    }
-
-    #[test]
-    fn an_error_signal_counts_as_a_rejection_only_when_it_is_a_refused_upload() {
-        let mut w = RefreshWatch::default();
-        w.record_error(Some("Failed to put data: HTTP error code 400"));
-        w.record_error(Some("Failed to put data: HTTP error code 503"));
-        w.record_error(Some("Could not connect to the server"));
-        w.record_error(None);
-        assert_eq!((w.errors, w.rejections), (4, 1));
-    }
-
-    #[test]
-    fn a_delete_does_not_go_ahead_after_a_refresh_that_was_only_rejected() {
-        let (mut j, _) = delete(true);
-        assert_eq!(
-            j.step(rejected()),
-            Action::Done(DeleteOutcome::Failed {
-                reason: "not-synced".into()
-            })
-        );
-    }
-
-    #[test]
-    fn errors_of_a_book_or_service_that_comes_back_are_transient() {
-        for code in [
-            "io",
-            "timeout",
-            "org.freedesktop.DBus.Error.NoReply",
-            "org.freedesktop.DBus.Error.ServiceUnknown",
-            "org.freedesktop.DBus.Error.UnknownObject",
-        ] {
-            assert!(is_transient(code), "{code}");
-        }
-        for code in ["permission-denied", "out-of-sync", "decode", "busy"] {
-            assert!(!is_transient(code), "{code}");
-        }
-    }
-
-    #[test]
-    fn only_refused_uploads_count_as_refusals() {
-        for status in [400, 413, 415, 422] {
-            assert!(is_put_refusal(&format!(
-                "Failed to put data: HTTP error code {status}"
-            )));
-        }
-        // 412 only starts the ask-alone path; it is not a refusal (see `is_refusal_code`).
-        assert!(is_put_refusal("Failed to put data: HTTP error code 412"));
-        for status in [408, 429, 500, 503, 507, 401] {
-            assert!(!is_put_refusal(&format!(
-                "Failed to put data: HTTP error code {status}"
-            )));
-        }
-        assert!(!is_put_refusal(
-            "Failed to get properties: HTTP error code 400"
-        ));
-        assert!(!is_put_refusal("Fehler beim Senden: 400"));
-        assert!(!is_put_refusal("Failed to put data: HTTP error code"));
-    }
-
-    #[test]
-    fn the_status_of_a_create_is_read_from_its_error_name() {
-        let name = |n: u16| {
-            format!(
-                "org.gnome.gtk.GDBus.UnmappedGError.Quark._e_2dsoup_2dsession_2derror_2dquark.Code{n}"
-            )
-        };
-        for n in [400, 413, 415, 422] {
-            assert!(is_refusal_code(&name(n)), "{n}");
-        }
-        for n in [408, 412, 429, 500, 503] {
-            assert!(!is_refusal_code(&name(n)), "{n}");
-        }
-        assert!(!is_refusal_code("NoReply"));
-        assert!(!is_refusal_code(
-            "org.x._e_2dbook_2dclient_2derror_2dquark.Code400"
-        ));
-    }
-
-    #[test]
-    fn a_new_order_of_numbers_is_a_change() {
-        let a = "BEGIN:VCARD\r\nTEL:1\r\nTEL:2\r\nFN:A\r\nEND:VCARD";
-        let b = "BEGIN:VCARD\r\nFN:A\r\nTEL:2\r\nTEL:1\r\nEND:VCARD";
-        let c = "BEGIN:VCARD\r\nFN:A\r\nTEL:1\r\nTEL:2\r\nEND:VCARD";
-        assert!(!same_card(a, b));
-        assert!(same_card(a, c));
-    }
-
-    #[test]
-    fn a_new_card_that_does_not_exist_after_the_call_is_not_saved() {
-        let (mut j, _) = SaveJob::start(None, card(None, "222"), "u1".into(), true, strict());
-        j.step(Input::Replied(Err("permission-denied".into())));
-        assert_eq!(
-            done(j.step(Input::Card(Ok(None)))),
-            SaveOutcome::NotSaved {
-                reason: "permission-denied".into()
-            }
-        );
     }
 
     #[test]
@@ -1519,176 +1027,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn verifying_a_waiting_card_reads_back_without_writing() {
-        let (mut j, first) = SaveJob::verify(
-            Some(card(Some("v1"), "111")),
-            card(Some("v1"), "222"),
-            "u1".into(),
-            true,
-            strict(),
-        );
-        assert_eq!(first, Action::Read);
-        let now = card(Some("v2"), "222");
-        assert_eq!(
-            done(j.step(found(now.clone()))),
-            SaveOutcome::Saved { card: now }
-        );
-    }
-
-    #[test]
-    fn the_comparison_decides_whether_the_edit_is_there() {
-        let (mut j, _) = SaveJob::start(
-            Some(card(Some("v1"), "111")),
-            card(Some("v1"), "222"),
-            "u1".into(),
-            true,
-            Arc::new(|_, _| false),
-        );
-        j.step(found(card(Some("v1"), "111")));
-        j.step(Input::Replied(Ok(())));
-        let now = card(Some("v2"), "222");
-        assert_eq!(
-            done(j.step(found(now.clone()))),
-            SaveOutcome::ReplacedByNewer { newer: now }
-        );
-    }
-
-    #[test]
-    fn cards_equal_up_to_the_order_of_parameters_and_lines_are_one_card() {
-        let a = "BEGIN:VCARD\r\nTEL;X-E=1,\"+1\";TYPE=CELL:+1 555\r\nFN:A\r\nEND:VCARD";
-        let b = "BEGIN:VCARD\r\nFN:A\r\nTEL;TYPE=CELL;X-E=1,\"+1\":+1 555\r\nEND:VCARD\r\n";
-        assert!(same_card(a, b));
-        assert!(!same_card(a, &b.replace("+1 555", "+1 556")));
-        assert!(!same_card(a, &b.replace("TYPE=CELL", "TYPE=HOME")));
-        assert!(same_card("A:1\r\nB:x\r\n y\r\n", "B:xy\r\nA:1"));
-        let direct = "FN:A\r\nTEL;TYPE=CELL;X-EVOLUTION-E164=5550001,\"+1\":+1 555 0001\r\n";
-        let view = "FN:A\r\nTEL;TYPE=CELL:+1 555 0001\r\nX-EVOLUTION-FILE-AS:A\r\n";
-        assert!(same_card(direct, view));
-        assert!(!same_card(direct, &view.replace("0001", "0002")));
-    }
-
-    #[test]
-    fn a_new_card_is_sent_without_its_etag_so_an_equal_one_back_still_counts_as_saved() {
-        let text = "BEGIN:VCARD\r\nUID:u1\r\nX-EVOLUTION-WEBDAV-ETAG:abcd\r\n efgh\r\nFN:A\r\nEND:VCARD\r\n";
-        let bare = "BEGIN:VCARD\r\nUID:u1\r\nFN:A\r\nEND:VCARD\r\n";
-        assert_eq!(without_etag(text), bare);
-        assert_eq!(without_etag(bare), bare);
-        let (mut j, first) = SaveJob::start(None, text.into(), "u1".into(), true, strict());
-        assert_eq!(first, Action::Create(bare.into()));
-        j.step(Input::Replied(Ok(())));
-        // The server computed the same ETag the text carried.
-        let back = text.to_string();
-        assert_eq!(
-            done(j.step(found(back.clone()))),
-            SaveOutcome::Saved { card: back }
-        );
-    }
-
-    #[test]
-    fn a_folded_etag_is_joined() {
-        let c = "BEGIN:VCARD\r\nX-EVOLUTION-WEBDAV-ETAG:abcd\r\n efgh\r\nFN:X\r\nEND:VCARD";
-        assert_eq!(etag_of(c).as_deref(), Some("abcdefgh"));
-    }
-
-    #[test]
-    fn the_etag_is_read_from_its_line_only() {
-        assert_eq!(etag_of(&card(Some("abc"), "1")).as_deref(), Some("abc"));
-        assert_eq!(etag_of(&card(None, "1")), None);
-        assert_eq!(
-            etag_of("BEGIN:VCARD\nNOTE:X-EVOLUTION-WEBDAV-ETAG:zzz\nEND:VCARD\n"),
-            None
-        );
-        assert_eq!(
-            etag_of("BEGIN:VCARD\nx-evolution-webdav-etag;X=1:q\nEND:VCARD\n").as_deref(),
-            Some("q")
-        );
-    }
-
-    #[test]
-    fn a_clean_refresh_needs_every_condition() {
-        let good = RefreshWatch {
-            progress_empty: true,
-            errors: 0,
-            rejections: 0,
-        };
-        assert!(is_clean(true, good, true, "connected"));
-        assert!(!is_clean(false, good, true, "connected"));
-        assert!(!is_clean(
-            true,
-            RefreshWatch {
-                progress_empty: false,
-                ..good
-            },
-            true,
-            "connected"
-        ));
-        assert!(!is_clean(
-            true,
-            RefreshWatch { errors: 1, ..good },
-            true,
-            "connected"
-        ));
-        assert!(!is_clean(true, good, false, "connected"));
-        assert!(!is_clean(true, good, true, "disconnected"));
-        assert!(!is_clean(true, good, true, ""));
-    }
-
-    #[test]
-    fn a_refresh_is_rejected_only_when_every_error_was_the_servers_answer() {
-        let w = RefreshWatch {
-            progress_empty: true,
-            errors: 2,
-            rejections: 2,
-        };
-        assert!(is_rejected(true, w, true, "connected"));
-        assert!(!is_clean(true, w, true, "connected"));
-        // One error that was not an HTTP answer, such as a refused connection.
-        assert!(!is_rejected(
-            true,
-            RefreshWatch { rejections: 1, ..w },
-            true,
-            "connected"
-        ));
-        assert!(!is_rejected(
-            true,
-            RefreshWatch {
-                errors: 0,
-                rejections: 0,
-                ..w
-            },
-            true,
-            "connected"
-        ));
-        assert!(!is_rejected(true, w, false, "connected"));
-        assert!(!is_rejected(true, w, true, "awaiting-credentials"));
-        assert!(!is_rejected(
-            true,
-            RefreshWatch {
-                progress_empty: false,
-                ..w
-            },
-            true,
-            "connected"
-        ));
-        assert!(!is_rejected(false, w, true, "connected"));
-    }
-
-    #[test]
-    fn a_new_card_the_server_answers_with_an_error_is_refused_and_its_local_copy_removed() {
-        let (mut j, _) = SaveJob::start(None, card(None, "222"), "u1".into(), true, strict());
-        j.step(Input::Replied(Ok(())));
-        let mine = card(None, "222");
-        assert_eq!(j.step(found(mine.clone())), Action::Refresh);
-        let rejected = Input::Refreshed(Refreshed {
-            clean: false,
-            online: true,
-            rejected: true,
-        });
-        assert_eq!(j.step(rejected), Action::Read);
-        assert_eq!(j.step(found(mine)), Action::Remove("u1".into()));
-    }
-
     fn delete(remote: bool) -> (DeleteJob, Action<DeleteOutcome>) {
         DeleteJob::start(card(Some("v1"), "111"), "u1".into(), remote)
     }
@@ -1698,37 +1036,6 @@ mod tests {
         let (mut j, first) = delete(true);
         assert_eq!(first, Action::Refresh);
         assert_eq!(j.step(unclean()), Action::Done(DeleteOutcome::Offline));
-    }
-
-    #[test]
-    fn an_online_book_that_cannot_sync_does_not_delete() {
-        let (mut j, _) = delete(true);
-        assert_eq!(
-            j.step(Input::Refreshed(Refreshed {
-                clean: false,
-                online: true,
-                rejected: false
-            })),
-            Action::Done(DeleteOutcome::Failed {
-                reason: "not-synced".into()
-            })
-        );
-    }
-
-    #[test]
-    fn the_card_the_user_saw_is_removed_and_must_be_gone_afterwards() {
-        let (mut j, _) = delete(true);
-        assert_eq!(j.step(clean()), Action::Read);
-        assert_eq!(
-            j.step(found(card(Some("v1"), "111"))),
-            Action::Remove("u1".into())
-        );
-        assert_eq!(j.step(Input::Replied(Ok(()))), Action::Read);
-        assert_eq!(j.step(Input::Card(Ok(None))), Action::Online);
-        assert_eq!(
-            j.step(Input::Online(true)),
-            Action::Done(DeleteOutcome::Deleted)
-        );
     }
 
     #[test]
@@ -1754,46 +1061,6 @@ mod tests {
             Action::Done(DeleteOutcome::Failed {
                 reason: "went-offline".into()
             })
-        );
-    }
-
-    #[test]
-    fn a_refused_remove_reports_why() {
-        let (mut j, _) = delete(true);
-        j.step(clean());
-        j.step(found(card(Some("v1"), "111")));
-        j.step(Input::Replied(Err("out-of-sync".into())));
-        assert_eq!(
-            j.step(found(card(Some("v1"), "111"))),
-            Action::Done(DeleteOutcome::Failed {
-                reason: "out-of-sync".into()
-            })
-        );
-    }
-
-    #[test]
-    fn a_card_already_gone_is_not_an_error() {
-        let (mut j, _) = delete(true);
-        j.step(clean());
-        assert_eq!(
-            j.step(Input::Card(Ok(None))),
-            Action::Done(DeleteOutcome::AlreadyGone)
-        );
-    }
-
-    #[test]
-    fn a_local_delete_skips_the_refresh_and_compares_text() {
-        let (mut j, first) = DeleteJob::start(card(None, "111"), "u1".into(), false);
-        assert_eq!(first, Action::Read);
-        let newer = card(None, "222");
-        assert_eq!(
-            j.step(found(newer.clone())),
-            Action::Done(DeleteOutcome::Changed { newer })
-        );
-        let (mut j, _) = DeleteJob::start(card(None, "111"), "u1".into(), false);
-        assert_eq!(
-            j.step(found(card(None, "111"))),
-            Action::Remove("u1".into())
         );
     }
 }

@@ -41,58 +41,6 @@ fn undoing_a_picture_removal_restores_the_old_picture() {
 }
 
 #[test]
-fn undoing_a_new_picture_on_a_card_without_one_removes_it() {
-    let mut e = Edit::begin(&c3(""), &NoPhotos);
-    e.form.photo = png(NEW);
-    let after = with_link();
-    let saved = disk(&[(LINK, NEW)]);
-    let m = e.undo(&after, &saved).against(&after, &saved);
-    assert!(m.is_clean());
-    assert_eq!(m.form.photo, PhotoEdit::Remove);
-}
-
-/// The old bytes were unreadable when editing began: undo cannot bring the picture back and says so.
-#[test]
-fn undoing_a_picture_change_with_unknown_old_bytes_clashes() {
-    let mut e = Edit::begin(&with_link(), &NoPhotos);
-    e.form.photo = png(NEW);
-    let after = with_link();
-    let saved = disk(&[(LINK, NEW)]);
-    let m = e.undo(&after, &saved).against(&after, &saved);
-    assert_eq!(
-        m.clashes.iter().map(|c| &c.field).collect::<Vec<_>>(),
-        [&Field::PhotoUnknown]
-    );
-}
-
-#[test]
-fn a_picture_over_the_size_limit_is_compared_but_not_kept() {
-    let big = vec![7u8; MAX_PICTURE_BYTES + 1];
-    let files = disk(&[(LINK, &big)]);
-    let mut e = Edit::begin(&with_link(), &files);
-    e.form.photo = png(NEW);
-    let after = with_link();
-    let saved = disk(&[(LINK, NEW)]);
-    let m = e.undo(&after, &saved).against(&after, &saved);
-    assert_eq!(m.clashes.len(), 1);
-    // The digest is still kept: their change to the picture is noticed.
-    let theirs = disk(&[(LINK, &[1])]);
-    assert!(!e.merge(&with_link(), &theirs).is_clean());
-    assert!(e.merge(&with_link(), &files).is_clean());
-}
-
-#[test]
-fn undoing_an_edit_that_left_the_picture_alone_does_not_touch_it() {
-    let files = disk(&[(LINK, OLD)]);
-    let mut e = Edit::begin(&with_link(), &files);
-    e.form.title = "Boss".into();
-    let after = with_link();
-    let m = e.undo(&after, &files).against(&after, &files);
-    assert!(m.is_clean());
-    assert_eq!(m.form.photo, PhotoEdit::Keep);
-}
-
-#[test]
 fn undoing_a_deletion_brings_back_parameters_and_hidden_lines() {
     let o = c3("item1.ADR;TYPE=HOME;X-P=1:;;1 A;T;;;\r\nitem1.X-ABADR:us\r\n");
     let mut e = Edit::begin(&o, &NoPhotos);

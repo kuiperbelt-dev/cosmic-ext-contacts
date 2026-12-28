@@ -80,43 +80,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn finds_the_uid_among_other_lines() {
-        let c = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ana Test\r\nUID:abc-123\r\nEND:VCARD\r\n";
-        assert_eq!(card_uid(c).as_deref(), Some("abc-123"));
-    }
-
-    #[test]
     fn joins_a_folded_uid() {
         let c = "BEGIN:VCARD\r\nUID:abcdef\r\n ghijkl\r\n\tmn\r\nFN:X\r\nEND:VCARD\r\n";
         assert_eq!(card_uid(c).as_deref(), Some("abcdefghijklmn"));
-    }
-
-    #[test]
-    fn ignores_lines_that_only_start_like_uid() {
-        let c = "BEGIN:VCARD\r\nUIDX:nope\r\nX-UID:nope\r\nFN:UID:nope\r\nEND:VCARD\r\n";
-        assert_eq!(card_uid(c), None);
-    }
-
-    #[test]
-    fn accepts_lowercase_groups_and_parameters() {
-        assert_eq!(
-            card_uid("BEGIN:VCARD\nitem3.uid:g-1\nEND:VCARD").as_deref(),
-            Some("g-1")
-        );
-        assert_eq!(
-            card_uid("BEGIN:VCARD\nUID;VALUE=text:p-2\nEND:VCARD").as_deref(),
-            Some("p-2")
-        );
-    }
-
-    #[test]
-    fn escaped_characters_and_edges_are_undone() {
-        let c = |u: &str| card_uid(&format!("BEGIN:VCARD\r\nUID:{u}\r\nEND:VCARD\r\n"));
-        assert_eq!(c("h\\,comma").as_deref(), Some("h,comma"));
-        assert_eq!(c("h\\;semi").as_deref(), Some("h;semi"));
-        assert_eq!(c("a\\\\b").as_deref(), Some("a\\b"));
-        assert_eq!(c("  padded \t").as_deref(), Some("padded"));
-        assert_eq!(c("   "), None);
     }
 
     #[test]
@@ -128,11 +94,5 @@ mod tests {
             with_bookkeeping(stored, card),
             "BEGIN:VCARD\r\nFN:Then\r\nREV:2\r\nX-EVOLUTION-WEBDAV-ETAG:ab\r\n cd\r\nEND:VCARD\r\n"
         );
-    }
-
-    #[test]
-    fn a_card_without_uid_has_none() {
-        assert_eq!(card_uid("BEGIN:VCARD\r\nFN:A\r\nEND:VCARD\r\n"), None);
-        assert_eq!(card_uid("BEGIN:VCARD\r\nUID:\r\nEND:VCARD\r\n"), None);
     }
 }

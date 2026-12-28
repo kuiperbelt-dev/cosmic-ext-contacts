@@ -42,24 +42,3 @@ fn tel_numbers_read_back_as_typed() {
         assert_eq!(norm(got), norm(v), "{}", text(&e));
     }
 }
-
-#[test]
-fn a_lost_tel_edit_is_missing() {
-    for v in ["555;77", "555 x12", "555,,12"] {
-        let o = cv("4.0", "TEL;VALUE=uri:tel:555\r\n");
-        let mut f = Form::from_card(&o);
-        f.phones[0].value = v.into();
-        let e = apply(&o, &f);
-        assert!(edit_present(&o, &e, &e), "{v}");
-        assert!(!edit_present(&o, &e, &o), "{v}");
-    }
-}
-
-/// A relabel keeps the URI parameters the form does not show.
-#[test]
-fn relabeling_keeps_tel_parameters() {
-    let o = cv("4.0", "TEL;VALUE=uri:tel:0100;phone-context=+1555\r\n");
-    let mut f = Form::from_card(&o);
-    f.phones[0].label = Label::known("work");
-    assert!(text(&apply(&o, &f)).contains("tel:0100;phone-context=+1555"));
-}

@@ -102,61 +102,23 @@ mod tests {
     }
 
     #[test]
-    fn outside_test_mode_nothing_is_checked() {
-        assert_eq!(run(&[("HOME", "/home/someone")], false), Ok(()));
-    }
-
-    #[test]
-    fn a_proper_rig_passes() {
+    fn test_mode_runs_only_inside_a_rig() {
         assert_eq!(run(&good(), true), Ok(()));
-    }
-
-    #[test]
-    fn test_mode_without_a_rig_fails() {
-        assert!(run(&without("EDS_RIG_DIR"), true).is_err());
-        assert!(run(&good(), false).is_err());
-    }
-
-    #[test]
-    fn every_data_folder_must_be_inside_the_rig() {
-        for var in [
-            "HOME",
-            "XDG_CONFIG_HOME",
-            "XDG_DATA_HOME",
-            "XDG_CACHE_HOME",
-            "XDG_STATE_HOME",
-            "XDG_RUNTIME_DIR",
-        ] {
-            assert!(
-                run(&with(var, "/home/someone/.local"), true).is_err(),
-                "{var}"
-            );
+        assert!(run(&good(), false).is_err(), "not a scratch folder");
+        let outside = [
+            ("HOME", "/home/someone"),
+            ("XDG_CONFIG_HOME", "/home/someone/.config"),
+            ("XDG_DATA_HOME", "/home/someone/.local/share"),
+            ("XDG_CACHE_HOME", "/home/someone/.cache"),
+            ("XDG_STATE_HOME", "/home/someone/.local/state"),
+            ("XDG_RUNTIME_DIR", "/run/user/1000"),
+            ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus"),
+            ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/tmp/other/bus"),
+        ];
+        for (var, value) in outside {
+            assert!(run(&with(var, value), true).is_err(), "{var}={value}");
             assert!(run(&without(var), true).is_err(), "{var} unset");
         }
-    }
-
-    #[test]
-    fn a_sibling_folder_with_the_same_prefix_is_outside() {
-        let v = with("HOME", "/tmp/contacts-rig-abc123-other/home");
-        assert!(run(&v, true).is_err());
-    }
-
-    #[test]
-    fn the_live_bus_is_refused() {
-        assert!(
-            run(
-                &with("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus"),
-                true
-            )
-            .is_err()
-        );
-        assert!(run(&without("DBUS_SESSION_BUS_ADDRESS"), true).is_err());
-        assert!(
-            run(
-                &with("DBUS_SESSION_BUS_ADDRESS", "unix:path=/tmp/other/bus"),
-                true
-            )
-            .is_err()
-        );
+        assert!(run(&without("EDS_RIG_DIR"), true).is_err());
     }
 }

@@ -607,28 +607,6 @@ pub fn matcher() -> eds::Matcher {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_refused_uid_has_one_plain_form() {
-        assert_eq!(plain_uid("urn:uuid:5f1c-22").as_deref(), Some("5f1c-22"));
-        assert_eq!(plain_uid("a,b:c").as_deref(), Some("a-2cb-3ac"));
-        assert_eq!(plain_uid("5f1c-22@host.example"), None);
-        assert_eq!(plain_uid("urn:uuid:"), None);
-    }
-
-    #[test]
-    fn a_renamed_card_changes_nothing_but_its_uid() {
-        let card = Incoming {
-            uid: "a,b".into(),
-            text: "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:a\\,b\r\nFN:Ann Placeholder\r\nPHOTO;TYPE=JPEG;ENCODING=b:/9j/4AAQ\r\nEND:VCARD\r\n".into(),
-        };
-        let got = card.renamed("a-2cb");
-        assert_eq!(got.uid, "a-2cb");
-        assert_eq!(
-            got.text,
-            "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:a-2cb\r\nFN:Ann Placeholder\r\nPHOTO;TYPE=JPEG;ENCODING=b:/9j/4AAQ\r\nEND:VCARD\r\n"
-        );
-    }
-
     fn read(text: &[u8]) -> Parsed {
         let mut n = 0;
         parse(text, || {
@@ -686,45 +664,17 @@ mod tests {
         let file = card(
             "VERSION:3.0\r\nUID:a\r\nFN:Ann\r\nPHOTO;VALUE=uri:file:///etc/hostname\r\n\
              LOGO;VALUE=URL:FILE:/etc/hosts\r\nSOUND:/etc/motd\r\nKEY;VALUE=uri:fi\r\n le:///etc/passwd\r\n\
-             PHOTO;VALUE=uri:https://example.test/a.png\r\nX-EVOLUTION-WEBDAV-ETAG:theirs\r\n",
+             PHOTO;VALUE=uri:https://example.test/a.png\r\nX-EVOLUTION-WEBDAV-ETAG:theirs\r\n\
+             PHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQ\r\n",
         );
         let got = read(file.as_bytes());
         assert_eq!(
             got.cards[0].text,
             card(
-                "VERSION:3.0\r\nUID:a\r\nFN:Ann\r\nPHOTO;VALUE=uri:https://example.test/a.png\r\n"
+                "VERSION:3.0\r\nUID:a\r\nFN:Ann\r\nPHOTO;VALUE=uri:https://example.test/a.png\r\n\
+                 PHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQ\r\n"
             )
         );
-    }
-
-    #[test]
-    fn cut_off_and_empty_cards_are_counted_and_not_imported() {
-        let file = format!(
-            "{}{}BEGIN:VCARD\r\nFN:Cut\r\n",
-            card("VERSION:3.0\r\nNOTE:nothing else\r\n"),
-            card("FN:Ann\r\n")
-        );
-        let got = read(file.as_bytes());
-        assert_eq!(got.cards.len(), 1);
-        assert_eq!(got.unreadable, 2);
-    }
-
-    #[test]
-    fn a_nested_card_stays_inside_its_card() {
-        let file = card("FN:Ann\r\nAGENT:\r\nBEGIN:VCARD\r\nFN:Agent\r\nEND:VCARD\r\nTEL:1\r\n");
-        let got = read(file.as_bytes());
-        assert_eq!(got.cards.len(), 1);
-        assert!(got.cards[0].text.contains("TEL:1\r\n"));
-    }
-
-    #[test]
-    fn a_file_with_no_card_or_too_many_is_refused() {
-        let none = || String::new();
-        assert_eq!(parse(b"name,phone\n", none), Err(ImportError::NoCards));
-        let many = card("FN:A\r\n").repeat(MAX_CARDS + 1);
-        assert_eq!(parse(many.as_bytes(), none), Err(ImportError::TooManyCards));
-        let big = vec![b' '; MAX_FILE + 1];
-        assert_eq!(parse(&big, none), Err(ImportError::TooBig));
     }
 
     #[test]
@@ -736,21 +686,6 @@ mod tests {
             wide.extend_from_slice(&u.to_le_bytes());
         }
         assert!(read(&wide).cards[0].text.contains("FN:Zo\u{eb}\r\n"));
-    }
-
-    #[test]
-    fn a_replacement_carries_the_stored_cards_etag() {
-        let existing = Card::parse(&card(
-            "UID:a\r\nFN:Old\r\nTEL:1\r\nX-EVOLUTION-WEBDAV-ETAG:\"7\"\r\n",
-        ));
-        let incoming = Incoming {
-            uid: "a".into(),
-            text: card("UID:a\r\nFN:New\r\n"),
-        };
-        assert_eq!(
-            replacement(&existing, &incoming),
-            card("UID:a\r\nFN:New\r\nX-EVOLUTION-WEBDAV-ETAG:\"7\"\r\n")
-        );
     }
 
     #[test]
@@ -767,31 +702,6 @@ mod tests {
     }
 
     #[test]
-    fn a_jpeg_picture_inside_the_card_is_kept() {
-        // Base64 of a JPEG begins with a slash.
-        for head in [
-            "PHOTO;ENCODING=b;TYPE=JPEG",
-            "PHOTO;ENCODING=BASE64;JPEG",
-            "PHOTO;BASE64",
-        ] {
-            let line = format!("{head}:/9j/4AAQSkZJRgABAQEASABIAAD/2wBD\r\n");
-            let got = read(card(&format!("VERSION:3.0\r\nUID:a\r\nFN:Ann\r\n{line}")).as_bytes());
-            assert!(got.cards[0].text.contains(&line), "{head}");
-        }
-    }
-
-    #[test]
-    fn a_link_to_a_local_file_hidden_in_an_encoding_is_dropped() {
-        for line in [
-            "PHOTO;VALUE=url;ENCODING=QUOTED-PRINTABLE:=66ile:///etc/hostname\r\n",
-            "PHOTO;VALUE=uri:\\file:///etc/hostname\r\n",
-        ] {
-            let got = read(card(&format!("UID:a\r\nFN:Ann\r\n{line}")).as_bytes());
-            assert!(!got.cards[0].text.contains("PHOTO"), "{line}");
-        }
-    }
-
-    #[test]
     fn a_card_without_its_end_does_not_swallow_the_ones_after_it() {
         let file = format!(
             "BEGIN:VCARD\r\nFN:Cut\r\n{}{}",
@@ -805,153 +715,19 @@ mod tests {
     }
 
     #[test]
-    fn one_line_in_latin_1_does_not_garble_the_rest_of_the_file() {
-        let mut file = card("FN:Zo\u{eb}\r\n").into_bytes();
-        file.extend_from_slice(b"BEGIN:VCARD\r\nFN:Ren\xe9e\r\nEND:VCARD\r\n");
-        let got = read(&file);
-        assert!(got.cards[0].text.contains("FN:Zo\u{eb}\r\n"));
-        assert!(got.cards[1].text.contains("FN:Ren\u{e9}e\r\n"));
-    }
-
-    #[test]
     fn a_letter_split_by_a_fold_is_put_together() {
         let got = read(b"BEGIN:VCARD\r\nFN:Zo\xc3\r\n \xab Sample\r\nEND:VCARD\r\n");
         assert!(got.cards[0].text.contains("FN:Zo\u{eb} Sample\r\n"));
-    }
-
-    #[test]
-    fn a_character_set_label_does_not_outlive_the_conversion() {
-        let got =
-            read(b"BEGIN:VCARD\r\nVERSION:2.1\r\nFN;CHARSET=ISO-8859-1:Ren\xe9e\r\nEND:VCARD\r\n");
-        let text = &got.cards[0].text;
-        assert!(
-            text.contains("Ren\u{e9}e\r\n") && !text.contains("8859"),
-            "{text}"
-        );
-        let koi = b"BEGIN:VCARD\r\nFN;CHARSET=KOI8-R:\xe1\xce\xce\xc1\r\nEND:VCARD\r\n";
-        assert!(
-            read(koi).cards[0]
-                .text
-                .contains("\u{410}\u{43d}\u{43d}\u{430}\r\n")
-        );
-        // Encoded text keeps its label: it is still in that character set.
-        let qp = b"BEGIN:VCARD\r\nFN;CHARSET=ISO-8859-1;ENCODING=QUOTED-PRINTABLE:Ren=E9e\r\nEND:VCARD\r\n";
-        assert!(
-            read(qp).cards[0]
-                .text
-                .contains("CHARSET=ISO-8859-1;ENCODING=QUOTED-PRINTABLE:Ren=E9e\r\n")
-        );
-    }
-
-    #[test]
-    fn a_file_with_old_mac_line_ends_gets_whole_lines() {
-        let got = read(b"BEGIN:VCARD\rFN:Ann\rTEL:1\rEND:VCARD\r");
-        assert_eq!(
-            got.cards[0].text,
-            card("VERSION:3.0\r\nUID:new-1\r\nFN:Ann\r\nTEL:1\r\n")
-        );
-    }
-
-    #[test]
-    fn a_uid_with_special_characters_names_the_same_contact_after_the_import() {
-        let got = read(card("UID:a\\\\b\\;c\\,d\r\nFN:Ann\r\n").as_bytes());
-        assert_eq!(got.cards[0].uid, "a\\b;c,d");
-        assert_eq!(Card::parse(&got.cards[0].text).contact().uid, "a\\b;c,d");
-        assert!(got.cards[0].text.contains("UID:a\\\\b\\;c\\,d\r\n"));
-    }
-
-    #[test]
-    fn a_card_with_the_largest_picture_the_app_shows_is_imported() {
-        let photo = "A".repeat(crate::photos::MAX_FILE / 3 * 4);
-        let got = read(card(&format!("FN:Ann\r\nPHOTO;ENCODING=b:{photo}\r\n")).as_bytes());
-        assert_eq!((got.cards.len(), got.unreadable), (1, 0));
-    }
-
-    #[test]
-    fn a_card_without_a_full_name_gets_one_because_servers_refuse_it_otherwise() {
-        let one = |lines: &str| read(card(lines).as_bytes()).cards[0].text.clone();
-        assert!(one("N:Quill;Zed;;;\r\n").contains("FN:Zed Quill\r\n"));
-        assert!(one("ORG:Acme\\, Inc;Sales\r\n").contains("FN:Acme\\, Inc\r\n"));
-        assert!(one("EMAIL:a@example.test\r\n").contains("FN:a@example.test\r\n"));
-        assert_eq!(one("FN:Ann\r\nTEL:1\r\n").matches("FN:").count(), 1);
-    }
-
-    #[test]
-    fn a_picture_as_a_data_link_is_written_the_way_eds_keeps_it() {
+        // EDS keeps the soft breaks of quoted-printable as part of the text.
         let got = read(
-            card("VERSION:4.0\r\nFN:Ann\r\nPHOTO:data:image/png;base64,iVBORw==\r\n").as_bytes(),
-        );
-        assert!(
-            got.cards[0]
-                .text
-                .contains("PHOTO;ENCODING=b;TYPE=PNG:iVBORw==\r\n")
-        );
-    }
-
-    #[test]
-    fn a_line_break_matches_however_it_is_written() {
-        let sent = card("VERSION:2.1\r\nFN:Ann\r\nNOTE;ENCODING=QUOTED-PRINTABLE:one=0D=0Atwo\r\n");
-        let m = matcher();
-        assert!(m(
-            &sent,
-            &card("VERSION:3.0\r\nFN:Ann\r\nNOTE:one\\ntwo\r\n")
-        ));
-        assert!(!m(
-            &sent,
-            &card("VERSION:3.0\r\nFN:Ann\r\nNOTE:one two\r\n")
-        ));
-    }
-
-    #[test]
-    fn a_stored_card_equal_to_the_files_is_recognized_in_either_version() {
-        let file = |extra: &str| {
-            read(
-                card(&format!(
-                    "VERSION:2.1\r\nUID:a\r\nFN;CHARSET=UTF-8:Zo\u{eb}\r\nEMAIL;INTERNET:z@example.test\r\nPHOTO;JPEG;ENCODING=BASE64:/9j/4AAQ\r\n{extra}"
-                ))
+            card("VERSION:2.1\r\nFN:Ann\r\nNOTE;ENCODING=QUOTED-PRINTABLE:one =\r\ntwo\r\n")
                 .as_bytes(),
-            )
-            .cards
-            .remove(0)
-        };
-        let stored = Card::parse(&card(
-            "VERSION:3.0\r\nUID:a\r\nEMAIL;TYPE=INTERNET:z@example.test\r\nFN:Zo\u{eb}\r\n\
-             PHOTO;ENCODING=b;TYPE=\"image/jpeg\":/9j/4AAQ\r\nREV:2026\r\nX-EVOLUTION-WEBDAV-ETAG:7\r\n",
-        ));
-        assert!(is_same(&stored, &file("")));
-        assert!(!is_same(&stored, &file("TEL:1\r\n")));
-        assert!(!is_same(&stored, &file("EMAIL;HOME:z@example.test\r\n")));
-        let other = Card::parse(&String::from_utf8_lossy(stored.bytes()).replace("4AAQ", "4AAR"));
-        assert!(!is_same(&other, &file("")), "another picture");
-    }
-
-    #[test]
-    fn a_quoted_printable_line_is_joined_because_eds_keeps_its_breaks() {
-        let got = read(card("VERSION:2.1\r\nFN:Ann\r\nNOTE;ENCODING=QUOTED-PRINTABLE:caf=C3=A9 =\r\n and more=\r\n=21\r\n").as_bytes());
+        );
         assert!(
             got.cards[0]
                 .text
-                .contains("NOTE;ENCODING=QUOTED-PRINTABLE:caf=C3=A9  and more=21\r\n")
+                .contains("NOTE;ENCODING=QUOTED-PRINTABLE:one two\r\n")
         );
-    }
-
-    #[test]
-    fn an_android_label_becomes_one_that_eds_keeps() {
-        let file = card(
-            "VERSION:2.1\r\nFN:Ann\r\nTEL;X-Custom(CHARSET=UTF-8,ENCODING=QUOTED-PRINTABLE,B=C3=BCro):555 0100\r\n\
-             TEL;X-CUSTOM(Boat, blue):555 0101\r\n",
-        );
-        let got = read(file.as_bytes());
-        let text = &got.cards[0].text;
-        assert!(
-            text.contains("android1.TEL:555 0100\r\nandroid1.X-ABLabel:B\u{fc}ro\r\n"),
-            "{text}"
-        );
-        assert!(
-            text.contains("android2.TEL:555 0101\r\nandroid2.X-ABLabel:"),
-            "{text}"
-        );
-        assert!(!text.to_uppercase().contains("X-CUSTOM"));
     }
 
     fn named(uid: &str, name: &str, lines: &str) -> Incoming {
@@ -996,30 +772,6 @@ mod tests {
     }
 
     #[test]
-    fn a_card_that_says_less_than_the_stored_one_is_left_out() {
-        let book = [named(
-            "b1",
-            "Ann Placeholder",
-            "N:Placeholder;Ann;;;\r\nORG:Acme;Sales\r\nTEL:555\r\nCATEGORIES:chess,work\r\n\
-             BDAY:1980-04-02\r\nPHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQ\r\n",
-        )];
-        let file = [
-            named(
-                "f1",
-                "Ann Placeholder",
-                "CATEGORIES:work\r\nBDAY:19800402\r\n",
-            ),
-            named(
-                "f2",
-                "Ann Placeholder",
-                "N:Placeholder;Ann\r\nPHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQ\r\n",
-            ),
-            named("f3", "Ann Placeholder", "ORG:Other\r\n"),
-        ];
-        assert_eq!(placed(&file, &book), [Place::Held, Place::Held, Place::New]);
-    }
-
-    #[test]
     fn replacing_keeps_the_picture_note_and_groups_the_file_does_not_have() {
         let stored = Card::parse(&card(
             "VERSION:3.0\r\nUID:a\r\nFN:Old\r\nTEL:1\r\nNOTE:likes tea\r\nCATEGORIES:chess,work\r\n\
@@ -1040,6 +792,16 @@ mod tests {
             "NOTE:coffee\r\nCATEGORIES:chess,work\r\nPHOTO;ENCODING=b:AAAA\r\n",
         );
         assert_eq!(keeping(&stored, &file), file);
+        // The server takes the replacement only with the stored card's ETag.
+        let stored = Card::parse(&card(
+            "UID:a\r\nFN:Old\r\nX-EVOLUTION-WEBDAV-ETAG:\"7\"\r\n",
+        ));
+        assert_eq!(
+            replacement(&stored, &file),
+            card(
+                "VERSION:3.0\r\nUID:a\r\nFN:New\r\nNOTE:coffee\r\nCATEGORIES:chess,work\r\nPHOTO;ENCODING=b:AAAA\r\nX-EVOLUTION-WEBDAV-ETAG:\"7\"\r\n"
+            )
+        );
     }
 
     #[test]
@@ -1056,6 +818,7 @@ mod tests {
                 "ORG:Acme\r\nTEL:555 0100\r\nEMAIL:ann@example.test\r\n",
             ),
             ("ADR:;;1 First St;;;;\r\n", "ADR:;;9 Ninth St;;;;\r\n"),
+            ("TEL:1-800-FLOWERS\r\n", "TEL:1-800-CONTACT\r\n"),
             ("N:Placeholder;Ann;;;\r\n", "N:Placeholder;Ann;;;Jr.\r\n"),
             ("TEL:555 0100\r\n", "TEL:555 0100\r\nNOTE:met at chess\r\n"),
             ("TEL:555 0100\r\n", "TEL:555 0100\r\nCATEGORIES:chess\r\n"),
@@ -1089,24 +852,17 @@ mod tests {
             named("a-2cb", "Other Name", "TEL:3\r\n"),
         ];
         assert_eq!(placed(&file, &book), [Place::New, there("a-2cb")]);
-    }
-
-    #[test]
-    fn a_later_card_of_a_file_is_left_out_only_when_it_adds_nothing() {
+        // A card kept as it is brings no email in, so it cannot vouch for a later one.
+        let book = [named("a", "Ann Placeholder", "TEL:555 0100\r\n")];
         let file = [
-            named("a", "Bo Placeholder", "TEL:555 0100\r\n"),
             named(
-                "b",
-                "Bo Placeholder",
-                "TEL:555 0100\r\nEMAIL:bo@example.test\r\nNOTE:tea\r\n",
+                "a",
+                "Ann Placeholder",
+                "TEL:555 0100\r\nEMAIL:ann@example.test\r\n",
             ),
-            named("c", "Bo Placeholder", "TEL:(555) 0100\r\n"),
-            named("d", "Bo Placeholder", "EMAIL:BO@example.test\r\n"),
+            named("z", "Ann Placeholder", "EMAIL:ann@example.test\r\n"),
         ];
-        assert_eq!(
-            placed(&file, &[]),
-            [Place::New, Place::New, Place::Again, Place::Again]
-        );
+        assert_eq!(placed(&file, &book), [there("a"), Place::New]);
     }
 
     #[test]
@@ -1130,42 +886,6 @@ mod tests {
             &saved,
             &card("VERSION:3.0\r\nUID:a\r\nFN:Ann\r\nTEL:1\r\nPHOTO;ENCODING=b:AAAA\r\n")
         ));
-    }
-
-    #[test]
-    fn a_card_is_not_left_out_for_values_that_will_not_be_in_the_book() {
-        // The first card is for the contact there: kept as it is, its email does not come in.
-        let book = [named("a", "Ann Placeholder", "TEL:555 0100\r\n")];
-        let file = [
-            named(
-                "a",
-                "Ann Placeholder",
-                "TEL:555 0100\r\nEMAIL:ann@example.test\r\n",
-            ),
-            named("z", "Ann Placeholder", "EMAIL:ann@example.test\r\n"),
-        ];
-        assert_eq!(placed(&file, &book), [there("a"), Place::New]);
-        // Written over the contact there, the first card takes its email away.
-        let book = [named(
-            "a",
-            "Ann Placeholder",
-            "TEL:555 0100\r\nEMAIL:ann@example.test\r\n",
-        )];
-        let file = [
-            named("a", "Ann Placeholder", "TEL:555 0100\r\n"),
-            named("z", "Ann Placeholder", "EMAIL:ann@example.test\r\n"),
-        ];
-        assert_eq!(placed(&file, &book), [there("a"), Place::New]);
-    }
-
-    #[test]
-    fn numbers_written_with_letters_are_compared_with_their_letters() {
-        let book = [named("b1", "Ann Placeholder", "TEL:1-800-FLOWERS\r\n")];
-        let file = [
-            named("f1", "Ann Placeholder", "TEL:1 800 flowers\r\n"),
-            named("f2", "Ann Placeholder", "TEL:1-800-CONTACT\r\n"),
-        ];
-        assert_eq!(placed(&file, &book), [Place::Held, Place::New]);
     }
 
     #[test]

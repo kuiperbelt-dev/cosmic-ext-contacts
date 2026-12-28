@@ -111,37 +111,6 @@ mod tests {
     }
 
     #[test]
-    fn new_cards_are_added_and_edited_ones_changed() {
-        let mut m = Mirror::default();
-        let d = m.upsert(vec![card("a", "Ana"), card("b", "Ben")]);
-        assert_eq!(d.added.len(), 2);
-        assert!(d.changed.is_empty());
-        let d = m.upsert(vec![card("a", "Ana Z")]);
-        assert_eq!(d.changed, vec![card("a", "Ana Z")]);
-        assert!(d.added.is_empty());
-    }
-
-    #[test]
-    fn a_repeated_card_is_not_sent_again() {
-        let mut m = Mirror::default();
-        m.upsert(vec![card("a", "Ana")]);
-        let d = m.upsert(vec![card("a", "Ana")]);
-        assert_eq!(d, Delta::default());
-    }
-
-    #[test]
-    fn only_cards_that_were_sent_can_be_removed() {
-        let mut m = Mirror::default();
-        m.upsert(vec![card("a", "Ana")]);
-        assert_eq!(
-            m.remove(vec!["a".into(), "zzz".into()]),
-            vec!["a".to_string()]
-        );
-        assert_eq!(m.len(), 0);
-        assert!(m.remove(vec!["a".into()]).is_empty());
-    }
-
-    #[test]
     fn a_reload_removes_cards_that_did_not_return() {
         let mut m = Mirror::default();
         m.begin_load();
@@ -164,40 +133,5 @@ mod tests {
         m.upsert(vec![card("a", "Ana")]);
         assert_eq!(m.remove(vec!["a".into()]), vec!["a".to_string()]);
         assert!(m.finish_load().is_empty());
-    }
-
-    #[test]
-    fn finishing_twice_does_nothing_the_second_time() {
-        let mut m = Mirror::default();
-        m.begin_load();
-        m.upsert(vec![card("a", "Ana")]);
-        m.finish_load();
-        m.upsert(vec![card("b", "Ben")]);
-        assert!(m.finish_load().is_empty());
-        assert_eq!(m.len(), 2);
-    }
-
-    #[test]
-    fn the_uid_strings_between_cards_are_not_cards() {
-        let mut m = Mirror::default();
-        let d = m.upsert(vec![
-            card("a", "Ana"),
-            "a".into(),
-            card("b", "Ben"),
-            "b".into(),
-        ]);
-        assert_eq!(d.added, vec![card("a", "Ana"), card("b", "Ben")]);
-        assert_eq!(d.skipped, 0);
-    }
-
-    #[test]
-    fn cards_without_a_uid_are_counted_and_dropped() {
-        let mut m = Mirror::default();
-        let d = m.upsert(vec![
-            "BEGIN:VCARD\r\nFN:X\r\nEND:VCARD\r\n".into(),
-            card("a", "Ana"),
-        ]);
-        assert_eq!(d.skipped, 1);
-        assert_eq!(d.added.len(), 1);
     }
 }

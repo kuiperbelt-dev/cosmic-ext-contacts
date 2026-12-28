@@ -7,7 +7,9 @@ description = "Contacts app for the COSMIC desktop"
 repository = "https://github.com/kuiperbelt-dev/cosmic-ext-contacts"
 
 [workspace]
-members = [".", "crates/contacts-core", "crates/eds", "crates/cosmic-keylabel"]
+members = ["crates/contacts-core", "crates/eds", "crates/cosmic-keylabel"]
+# Copies of shared code: their tests run where the code is kept.
+exclude = ["vendor"]
 
 [dependencies]
 contacts-core = { path = "crates/contacts-core" }

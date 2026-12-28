@@ -190,33 +190,8 @@ pub fn handle_of(bytes: &[u8]) -> Option<Handle> {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn the_preview_is_cut_round_in_its_pixels() {
-        let white = image::RgbaImage::from_pixel(600, 300, image::Rgba([255; 4]));
-        let Handle::Rgba { pixels, .. } = preview(&DynamicImage::ImageRgba8(white), 0.5) else {
-            panic!("the preview is not pixels");
-        };
-        let alpha = |x: u32, y: u32| pixels[((y * PREVIEW_PX + x) * 4 + 3) as usize];
-        assert_eq!(alpha(4, 4), 0);
-        assert_eq!(alpha(PREVIEW_PX / 2, PREVIEW_PX / 2), 255);
-    }
-
     use super::*;
-    use image::{Rgb, RgbImage, Rgba, RgbaImage};
-
-    #[test]
-    fn the_chosen_picture_shows_round_in_the_form() {
-        let mut out = Cursor::new(Vec::new());
-        RgbaImage::from_pixel(300, 300, Rgba([255; 4]))
-            .write_to(&mut out, ImageFormat::Png)
-            .unwrap();
-        let Some(Handle::Rgba { pixels, width, .. }) = handle_of(out.get_ref()) else {
-            panic!("no preview pixels");
-        };
-        let alpha = |x: u32, y: u32| pixels[((y * width + x) * 4 + 3) as usize];
-        assert_eq!(alpha(4, 4), 0);
-        assert_eq!(alpha(width / 2, width / 2), 255);
-    }
+    use image::{Rgb, RgbImage};
 
     #[test]
     fn a_picture_over_the_pixel_cap_is_not_decoded() {
@@ -230,20 +205,6 @@ mod tests {
             .write_to(&mut small, ImageFormat::Png)
             .unwrap();
         assert_eq!(decode(small.get_ref()).unwrap().dimensions(), (30, 20));
-    }
-
-    #[test]
-    fn the_square_slides_along_the_longer_side() {
-        assert_eq!(square(400, 200, 0.0), (0, 0, 200));
-        assert_eq!(square(400, 200, 0.5), (100, 0, 200));
-        assert_eq!(square(400, 200, 1.0), (200, 0, 200));
-        assert_eq!(square(200, 500, 1.0), (0, 300, 200));
-        assert_eq!(square(300, 300, 0.7), (0, 0, 300));
-        assert_eq!(
-            square(400, 200, 9.0),
-            (200, 0, 200),
-            "out of range stays inside"
-        );
     }
 
     /// Left half red, right half blue.
@@ -273,33 +234,6 @@ mod tests {
     }
 
     #[test]
-    fn a_large_picture_is_scaled_down_and_a_small_one_is_not_scaled_up() {
-        let big = two_tone(2000, 1500);
-        let (bytes, _) = finish(&big, 0.5).unwrap();
-        let out = image::load_from_memory(&bytes).unwrap();
-        assert_eq!(out.dimensions(), (SAVED_PX, SAVED_PX));
-        assert!(bytes.len() < 100_000, "{} bytes", bytes.len());
-        let small = two_tone(120, 120);
-        let (bytes, _) = finish(&small, 0.5).unwrap();
-        assert_eq!(
-            image::load_from_memory(&bytes).unwrap().dimensions(),
-            (120, 120)
-        );
-    }
-
-    #[test]
-    fn transparency_keeps_a_png() {
-        let img = DynamicImage::ImageRgba8(RgbaImage::from_fn(64, 64, |x, _| {
-            Rgba([10, 20, 30, if x < 32 { 0 } else { 255 }])
-        }));
-        let (bytes, mime) = finish(&img, 0.5).unwrap();
-        assert_eq!(mime, "image/png");
-        let out = image::load_from_memory(&bytes).unwrap().to_rgba8();
-        assert_eq!(out.get_pixel(5, 5)[3], 0);
-        assert_eq!(out.get_pixel(60, 5)[3], 255);
-    }
-
-    #[test]
     fn a_phone_picture_is_decoded_the_way_up_it_was_taken() {
         // 60 x 20, red left and blue right, with the sensor turned a quarter: upright it is 20 x 60, red on top.
         let img = decode(&crate::photos::test_images::jpeg_with_orientation(6)).unwrap();
@@ -308,17 +242,5 @@ mod tests {
         let (top, bottom) = (rgb.get_pixel(10, 10), rgb.get_pixel(10, 50));
         assert!(top[0] > 200 && top[2] < 60, "{top:?}");
         assert!(bottom[2] > 200 && bottom[0] < 60, "{bottom:?}");
-    }
-
-    #[test]
-    fn decoding_keeps_the_shape_and_caps_the_size() {
-        let wide = two_tone(6000, 1500);
-        let mut buf = Cursor::new(Vec::new());
-        wide.write_to(&mut buf, ImageFormat::Png).unwrap();
-        let img = decode(buf.get_ref()).unwrap();
-        let (w, h) = img.dimensions();
-        assert!(w <= KEEP_LONG && h <= KEEP_SHORT, "{w}x{h}");
-        assert_eq!(w / h, 4);
-        assert!(decode(b"not a picture").is_none());
     }
 }

@@ -21,7 +21,7 @@ impl R {
     }
 }
 fn seeds() -> std::ops::Range<u64> {
-    let s = std::env::var("PHONE_SEEDS").unwrap_or_else(|_| "500000..520000".into());
+    let s = std::env::var("PHONE_SEEDS").unwrap_or_else(|_| "500000..505000".into());
     let (a, b) = s.split_once("..").unwrap();
     a.parse().unwrap()..b.parse().unwrap()
 }

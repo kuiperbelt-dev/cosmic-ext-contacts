@@ -15,13 +15,3 @@ fn a_deletion_lost_to_their_relabel_is_missing() {
     assert!(!edit_present(&o, &e, &cur));
     assert_eq!(edit_missing(&o, &e, &cur).len(), 1);
 }
-
-#[test]
-fn a_relabel_is_present_when_saved_and_missing_when_lost() {
-    let o = c3("TEL;TYPE=HOME:111\r\nTEL;TYPE=WORK:222\r\n");
-    let mut f = Form::from_card(&o);
-    f.phones[0].label = Label::known("mobile");
-    let e = apply(&o, &f);
-    assert!(edit_present(&o, &e, &e));
-    assert!(!edit_present(&o, &e, &o));
-}

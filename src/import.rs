@@ -664,13 +664,15 @@ mod tests {
         let file = card(
             "VERSION:3.0\r\nUID:a\r\nFN:Ann\r\nPHOTO;VALUE=uri:file:///etc/hostname\r\n\
              LOGO;VALUE=URL:FILE:/etc/hosts\r\nSOUND:/etc/motd\r\nKEY;VALUE=uri:fi\r\n le:///etc/passwd\r\n\
-             PHOTO;VALUE=uri:https://example.test/a.png\r\nX-EVOLUTION-WEBDAV-ETAG:theirs\r\n",
+             PHOTO;VALUE=uri:https://example.test/a.png\r\nX-EVOLUTION-WEBDAV-ETAG:theirs\r\n\
+             PHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQ\r\n",
         );
         let got = read(file.as_bytes());
         assert_eq!(
             got.cards[0].text,
             card(
-                "VERSION:3.0\r\nUID:a\r\nFN:Ann\r\nPHOTO;VALUE=uri:https://example.test/a.png\r\n"
+                "VERSION:3.0\r\nUID:a\r\nFN:Ann\r\nPHOTO;VALUE=uri:https://example.test/a.png\r\n\
+                 PHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQ\r\n"
             )
         );
     }
@@ -716,6 +718,16 @@ mod tests {
     fn a_letter_split_by_a_fold_is_put_together() {
         let got = read(b"BEGIN:VCARD\r\nFN:Zo\xc3\r\n \xab Sample\r\nEND:VCARD\r\n");
         assert!(got.cards[0].text.contains("FN:Zo\u{eb} Sample\r\n"));
+        // EDS keeps the soft breaks of quoted-printable as part of the text.
+        let got = read(
+            card("VERSION:2.1\r\nFN:Ann\r\nNOTE;ENCODING=QUOTED-PRINTABLE:one =\r\ntwo\r\n")
+                .as_bytes(),
+        );
+        assert!(
+            got.cards[0]
+                .text
+                .contains("NOTE;ENCODING=QUOTED-PRINTABLE:one two\r\n")
+        );
     }
 
     fn named(uid: &str, name: &str, lines: &str) -> Incoming {
@@ -780,6 +792,16 @@ mod tests {
             "NOTE:coffee\r\nCATEGORIES:chess,work\r\nPHOTO;ENCODING=b:AAAA\r\n",
         );
         assert_eq!(keeping(&stored, &file), file);
+        // The server takes the replacement only with the stored card's ETag.
+        let stored = Card::parse(&card(
+            "UID:a\r\nFN:Old\r\nX-EVOLUTION-WEBDAV-ETAG:\"7\"\r\n",
+        ));
+        assert_eq!(
+            replacement(&stored, &file),
+            card(
+                "VERSION:3.0\r\nUID:a\r\nFN:New\r\nNOTE:coffee\r\nCATEGORIES:chess,work\r\nPHOTO;ENCODING=b:AAAA\r\nX-EVOLUTION-WEBDAV-ETAG:\"7\"\r\n"
+            )
+        );
     }
 
     #[test]
@@ -796,6 +818,7 @@ mod tests {
                 "ORG:Acme\r\nTEL:555 0100\r\nEMAIL:ann@example.test\r\n",
             ),
             ("ADR:;;1 First St;;;;\r\n", "ADR:;;9 Ninth St;;;;\r\n"),
+            ("TEL:1-800-FLOWERS\r\n", "TEL:1-800-CONTACT\r\n"),
             ("N:Placeholder;Ann;;;\r\n", "N:Placeholder;Ann;;;Jr.\r\n"),
             ("TEL:555 0100\r\n", "TEL:555 0100\r\nNOTE:met at chess\r\n"),
             ("TEL:555 0100\r\n", "TEL:555 0100\r\nCATEGORIES:chess\r\n"),
@@ -829,6 +852,17 @@ mod tests {
             named("a-2cb", "Other Name", "TEL:3\r\n"),
         ];
         assert_eq!(placed(&file, &book), [Place::New, there("a-2cb")]);
+        // A card kept as it is brings no email in, so it cannot vouch for a later one.
+        let book = [named("a", "Ann Placeholder", "TEL:555 0100\r\n")];
+        let file = [
+            named(
+                "a",
+                "Ann Placeholder",
+                "TEL:555 0100\r\nEMAIL:ann@example.test\r\n",
+            ),
+            named("z", "Ann Placeholder", "EMAIL:ann@example.test\r\n"),
+        ];
+        assert_eq!(placed(&file, &book), [there("a"), Place::New]);
     }
 
     #[test]

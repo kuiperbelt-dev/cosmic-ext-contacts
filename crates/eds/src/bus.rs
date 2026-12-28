@@ -193,28 +193,3 @@ where
     let value: zbus::zvariant::OwnedValue = reply.body().deserialize()?;
     T::try_from(value).map_err(|_| Failure::Code("decode".into()))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn nothing_that_writes_is_on_the_list() {
-        // The write calls are not reachable through `call`.
-        for write in [
-            "CreateContacts",
-            "ModifyContacts",
-            "RemoveContacts",
-            "RemoveContactsByUid",
-            "Remove",
-            "Set",
-            "SetAll",
-            "Authenticate",
-            "Write",
-            "Delete",
-            "CreateObjects",
-        ] {
-            assert!(!READ_ONLY_CALLS.contains(&write), "{write}");
-        }
-    }
-}

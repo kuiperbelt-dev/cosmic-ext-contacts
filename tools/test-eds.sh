@@ -23,9 +23,9 @@
 #                   test starts a forwarding proxy there that can refuse, delay or cut requests
 #       --account   the account of the "dav" and "ro" books, river@example.test, is one of a fake Online
 #                   Accounts (vendor/fake-goa.py, needs python3-gi); there is no "locked" book
-#       --no-eds    leave out EDS's bus service files (EDS "not installed"); `ctl install-eds` adds them
+#       --no-eds    leave out EDS's bus service files (EDS "not installed")
 #   test-eds.sh env DIR                the scratch folder's environment as VAR=value lines
-#   test-eds.sh ctl DIR COMMAND        eds-stop (SIGTERM), eds-kill (SIGKILL), factory-kill, install-eds,
+#   test-eds.sh ctl DIR COMMAND        eds-stop (SIGTERM), eds-kill (SIGKILL),
 #                                      radicale-stop|radicale-start open|locked, pids
 #   test-eds.sh ctl DIR attention true|false   the fake account needs a new sign-in (with --account)
 #   test-eds.sh ctl DIR network up|down  tell EDS the network is up or down (a stand-in portal answers)
@@ -465,23 +465,12 @@ cmd_ctl() {
     case "$1" in
         eds-stop) stop_eds "$d" TERM ;;
         eds-kill) stop_eds "$d" KILL ;;
-        factory-kill)
-            local p
-            p=$(pid_of "$d" evolution-addressbook-factory)
-            if [ -n "$p" ] && alive "$p"; then
-                local all="$p $(descendants "$p")"
-                # shellcheck disable=SC2086
-                kill_pids KILL $all
-                # shellcheck disable=SC2086
-                wait_gone 5 $all || true
-            fi ;;
         radicale-stop)
             local p
             p=$(pid_of "$d" "radicale-$2")
             if [ -n "$p" ] && alive "$p"; then kill "$p"; wait_gone 5 "$p" || kill -KILL "$p"; fi ;;
         radicale-start) start_radicale "$d" "$2" ;;
         exec) shift; run_in_env "$d" "$@" ;;
-        install-eds) write_services "$d" ;;
         network) echo "$2" >"$d/net-state" ;;
         attention)
             run_in_env "$d" busctl --user call org.gnome.OnlineAccounts /org/cosmic_ext/FakeGoa \

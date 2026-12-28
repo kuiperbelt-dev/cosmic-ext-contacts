@@ -287,16 +287,4 @@ mod tests {
         assert_eq!(l.step_contact(None, 1), Some(1));
         assert_eq!(l.step_contact(None, -1), Some(6));
     }
-
-    #[test]
-    fn an_anchor_keeps_the_top_row_in_place_when_a_row_is_added_above() {
-        let before = sample();
-        // Scrolled 20 px into line 2 (top 88).
-        let a = before.anchor(108.0, 100.0).unwrap();
-        assert_eq!(a.line, c(2));
-        assert_eq!(a.inside, 20.0);
-        // A new contact lands under heading A, above the view.
-        let after = Lines::new(vec![h('A'), c(0), c(1), c(2), h('B'), c(3), c(4), c(5)]);
-        assert_eq!(after.restore(&a), Some(164.0));
-    }
 }

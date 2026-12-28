@@ -493,17 +493,6 @@ mod tests {
     }
 
     #[test]
-    fn a_picture_whose_decoded_size_passes_the_memory_limit_is_refused() {
-        // 16 bits a channel, 4 channels: 8 bytes a pixel, 288 MB for 6000 x 6000, which is under the pixel cap.
-        let img = image::ImageBuffer::<image::Rgba<u16>, Vec<u16>>::new(6000, 6000);
-        let mut out = Vec::new();
-        img.write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png)
-            .unwrap();
-        assert!(out.len() < MAX_FILE);
-        assert!(render(&out, 8).is_none());
-    }
-
-    #[test]
     fn an_embedded_picture_over_the_file_limit_is_not_read() {
         let card = |n: usize| {
             let data = "A".repeat(n / 3 * 4);

@@ -892,6 +892,11 @@ mod tests {
         let s = session();
         assert!(!s.changed());
         assert_eq!(s.edit.card().bytes(), CARD.as_bytes());
+        // Ticking Company and unticking it brings the name back.
+        let mut s = s;
+        s.apply(Op::Company(true), now());
+        s.apply(Op::Company(false), now());
+        assert!(!s.changed());
     }
 
     #[test]

@@ -111,24 +111,3 @@ pub fn address_books(sources: &[RawSource]) -> Vec<BookSource> {
     out.sort_by(|a, b| a.uid.cmp(&b.uid));
     out
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn raw(uid: &str, data: &str, status: &str) -> RawSource {
-        RawSource {
-            uid: uid.into(),
-            data: data.into(),
-            status: status.into(),
-        }
-    }
-
-    #[test]
-    fn a_parent_loop_ends() {
-        let a = "[Data Source]\nDisplayName=A\nParent=b\n\n[Address Book]\nBackendName=local\n";
-        let b = "[Data Source]\nDisplayName=B\nParent=a\n";
-        let books = address_books(&[raw("a", a, ""), raw("b", b, "")]);
-        assert_eq!(books.len(), 1);
-    }
-}

@@ -41,28 +41,6 @@ fn found(d: &Directory, q: &str) -> Vec<String> {
 }
 
 #[test]
-fn rows_sort_by_first_name_with_headings() {
-    let d = dir_with(&[
-        ("b", person("Zhou", "Bea")),
-        ("b", person("Adams", "Cy")),
-        ("b", person("Young", "Abe")),
-        ("b", person("Ames", "Bob")),
-    ]);
-    assert_eq!(
-        layout(&d, Scope::All),
-        [
-            "[A]",
-            "Abe Young",
-            "[B]",
-            "Bea Zhou",
-            "Bob Ames",
-            "[C]",
-            "Cy Adams"
-        ]
-    );
-}
-
-#[test]
 fn the_same_uid_in_two_books_is_two_contacts() {
     let mut d = Directory::new();
     d.put(

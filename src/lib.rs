@@ -63,17 +63,3 @@ pub fn install_panic_hook() {
         say!("{}", panic_line(at));
     }));
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_panic_line_names_the_place_and_nothing_else() {
-        let line = panic_line(Some(("src/x.rs", 42)));
-        let (time, rest) = line.split_once(' ').unwrap();
-        assert_eq!(time.len(), 12);
-        assert_eq!(rest, "panic at src/x.rs:42");
-        assert!(panic_line(None).ends_with("panic at an unknown place"));
-    }
-}

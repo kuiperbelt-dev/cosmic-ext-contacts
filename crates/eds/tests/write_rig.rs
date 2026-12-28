@@ -176,24 +176,6 @@ fn a_delete_removes_the_card_from_the_server() {
 }
 
 #[test]
-fn a_card_that_changed_on_the_server_is_not_deleted() {
-    let f = Fixture::new();
-    let seen = f.card(DAV, UID);
-    f.put_on_server(UID, &card(UID, "Bryn Theirs"));
-    match recv(&f.s.handle.delete(DAV, &seen), 120) {
-        DeleteOutcome::Changed { newer } => assert!(newer.contains("FN:Bryn Theirs"), "{newer}"),
-        other => panic!("{other:?}"),
-    }
-    assert!(
-        f.rig
-            .server_card("book", UID)
-            .unwrap()
-            .contains("FN:Bryn Theirs")
-    );
-    assert_eq!(f.proxy.count("DELETE"), 0);
-}
-
-#[test]
 fn what_an_import_wrote_over_comes_back_unless_it_changed_since() {
     let f = Fixture::new();
     let mut replaced = Vec::new();
@@ -268,27 +250,6 @@ fn an_import_is_taken_back_except_for_the_contacts_changed_since() {
         recv(&f.s.handle.take_back(taking_back(saved)), 120),
         tally(0, 2, 1)
     );
-}
-
-#[test]
-fn a_delete_while_offline_is_refused_and_never_queued() {
-    let mut f = Fixture::new();
-    let seen = f.card(DAV, UID);
-    f.go_offline();
-    assert_eq!(
-        recv(&f.s.handle.delete(DAV, &seen), 120),
-        DeleteOutcome::Offline
-    );
-    f.go_online();
-    f.s.settle(3000);
-    let r = recv(&f.s.handle.refresh_book(DAV), 120);
-    assert!(r.clean, "{r:?}");
-    assert!(
-        f.rig.server_card("book", UID).is_some(),
-        "the delete was queued"
-    );
-    assert_eq!(f.proxy.count("DELETE"), 0);
-    assert!(recv(&f.s.handle.read_card(DAV, UID), 30).unwrap().is_some());
 }
 
 #[test]

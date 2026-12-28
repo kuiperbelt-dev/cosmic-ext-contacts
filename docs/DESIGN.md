@@ -75,9 +75,9 @@ macOS column: Contacts User Guide for macOS 27. R1 is the first release, R2 the 
 Default size 1080 × 720, minimum 360 × 480.
 
 ```
-┌ Header: [≡] File Edit View          [🔍 Search]        [+ New]  ─ □ ✕ ┐
+┌ Header: [≡] File Edit View          [🔍 Search]                 ─ □ ✕ ┐
 ├───────────────┬──────────────────────┬────────────────────────────────┤
-│ All contacts  │ ★ Alex Example (Me)  │   (photo)  Jamie Sample        │
+│ All contacts  │ All contacts  [+ New]│   (photo)  Jamie Sample        │
 │               │ A                    │   Example Co · Engineer        │
 │ ACCOUNTS      │ ◯ Ann Placeholder    │   [Mail] [Call] [Map]   [Edit] │
 │ This computer │   Example Co         │                                │
@@ -92,9 +92,9 @@ Default size 1080 × 720, minimum 360 × 480.
 
 - **Sidebar, 240 px** (the shared `cosmic-ext-parts`): All contacts, each address book, then groups with counts. A lock marks a
   read-only book, a warning icon one that cannot sync. Dropping contacts on a group adds them to it.
-- **List, 300 px**: one row per card with photo or initials, name, and company. Letter headings,
-  type-to-jump, multiple selection. Search covers the selected sidebar item and matches name, nickname,
-  company, address, phone digits and notes.
+- **List, 300 px**: the name of the sidebar's place and **+ New** at the top. One row per card with photo or initials,
+  name, and company. Letter headings, type-to-jump, multiple selection. Search covers the selected sidebar item and
+  matches name, nickname, company, address, phone digits and notes.
 - **Card, the rest**: empty fields are hidden. Clicking a value runs its action; a copy button appears on
   hover and on keyboard focus. "Saved in" names the account.
 - **With several cards selected**: the card pane shows the count, with Export, Add to group and Delete.

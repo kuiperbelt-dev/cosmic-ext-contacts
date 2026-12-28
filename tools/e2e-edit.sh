@@ -860,7 +860,7 @@ sys.exit(0 if any(a[2](x, y) != b[2](x, y) for y in range(260, 400, 4) for x in 
     click 593 680
     expect 'edit=open notice=none drafts=1' "Undo on the toast brings the new contact back"
     list_top
-    click 364 165
+    click 364 213
     expect 'edit=none notice=none drafts=1' "another contact closes the form and keeps the draft"
     sleep 0.5
     shotn 26-draft-kept
@@ -871,13 +871,13 @@ sys.exit(0 if any(a[2](x, y) != b[2](x, y) for y in range(260, 400, 4) for x in 
     # A card scrolled down does not carry over: each contact, and the form, starts at the top.
     start_app
     list_top
-    click 364 165
+    click 364 213
     sleep 0.5
     vi "move 560 30"; sleep 0.3
     ppm "$WORK/top.ppm"
     vi "move 800 400"; vi "scroll 5"; sleep 0.5
-    click 364 301
-    click 364 165
+    click 364 349
+    click 364 213
     sleep 0.5
     vi "move 560 30"; sleep 0.3
     ppm "$WORK/again.ppm"

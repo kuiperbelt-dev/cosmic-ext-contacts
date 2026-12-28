@@ -38,8 +38,8 @@ use crate::view;
 
 /// The window's first width, before the compositor says otherwise.
 pub const DEFAULT_SIZE: (f32, f32) = (1080.0, 720.0);
-/// Height of the header bar, used until the list reports its own size.
-const HEADER_H: f32 = 48.0;
+/// Height of the header bar and the list's title row, used until the list reports its own size.
+const ABOVE_LIST_H: f32 = 96.0;
 /// Row photo side in logical pixels, and the card photo's.
 pub const ROW_PHOTO: f32 = 36.0;
 pub const CARD_PHOTO: f32 = 96.0;
@@ -725,7 +725,7 @@ impl Application for App {
         core.nav_bar_set_toggled(false);
         let config = Config::load();
         let mut state = State::new(config, DEFAULT_SIZE.0);
-        state.view_h = DEFAULT_SIZE.1 - HEADER_H;
+        state.view_h = DEFAULT_SIZE.1 - ABOVE_LIST_H;
         let sink: eds::LogSink = std::sync::Arc::new(|l| say!("{l}"));
         let eds = eds::start(eds::Config {
             log: sink,
@@ -829,7 +829,7 @@ impl Application for App {
 
     fn on_window_resize(&mut self, _id: cosmic::iced::window::Id, width: f32, height: f32) {
         self.window_w = width;
-        self.state.view_h = (height - HEADER_H).max(100.0);
+        self.state.view_h = (height - ABOVE_LIST_H).max(100.0);
         self.fit_panes();
     }
 

@@ -49,6 +49,25 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+impl Error {
+    /// No program on this computer answers to the name that was called: that part is not installed.
+    pub fn not_installed(&self) -> bool {
+        self.0.ends_with("DBus.Error.ServiceUnknown")
+    }
+}
+
+#[cfg(test)]
+mod error_tests {
+    use super::Error;
+
+    #[test]
+    fn a_name_nothing_answers_to_means_not_installed() {
+        assert!(Error("org.freedesktop.DBus.Error.ServiceUnknown".into()).not_installed());
+        assert!(!Error("org.freedesktop.DBus.Error.NoReply".into()).not_installed());
+        assert!(!Error("io".into()).not_installed());
+    }
+}
+
 pub(crate) fn code(e: zbus::Error) -> Error {
     Error(match e {
         zbus::Error::MethodError(name, _, _) => name.to_string(),

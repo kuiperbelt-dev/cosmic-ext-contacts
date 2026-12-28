@@ -58,6 +58,7 @@ mod steps;
 mod task_write;
 pub mod text;
 pub mod todo;
+mod trouble;
 mod watch;
 mod winzones;
 mod worker;
@@ -76,6 +77,7 @@ pub use series::{Failed, Modified, Moved, Removed, Saved};
 pub use source::{Kind, RawSource, Source};
 pub use task_write::{TASK_CHANGED, TASK_GONE};
 pub use todo::{RawTodo, TaskRead};
+pub use trouble::{Trouble, trouble};
 pub use worker::{
     Config, EventsReply, Handle, Op, Reply, Request, Requester, read_all_tasks, start,
 };

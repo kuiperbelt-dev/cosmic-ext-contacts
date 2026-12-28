@@ -120,7 +120,7 @@ step is the app's.
 | No search results | "No results in Book club", with a button to search all contacts |
 | Read-only book | Lock in the sidebar. The card has no Edit, and offers "Copy to another account" |
 | Account needs sign-in | See below |
-| EDS missing or not answering | "Contacts service isn't available", what to install, and Try again |
+| EDS missing or not answering | "Your contacts can’t be opened", what to install, and Try again |
 
 **Accounts that need a sign-in.** `eds_calendar::health` (vendored, shared with other apps) reports each online account
 and `eds_calendar::sign_in` holds which bar shows and where "Sign in…" goes:

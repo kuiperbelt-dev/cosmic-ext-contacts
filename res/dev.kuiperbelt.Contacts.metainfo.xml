@@ -6,7 +6,7 @@
   <project_license>GPL-3.0-or-later</project_license>
 
   <name>Contacts</name>
-  <summary>Contacts app for the COSMIC™ desktop</summary>
+  <summary>Your Google and other contacts, on your desktop</summary>
 
   <developer id="io.github.prestonbrown">
     <name>Preston Brown</name>

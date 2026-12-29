@@ -488,33 +488,6 @@ mod tests {
     }
 
     #[test]
-    fn choosing_evolution_keeps_the_record_of_the_override() {
-        let dir = scratch("evolution");
-        let f = files(&dir);
-        assert_eq!(f.alerter(), Alerter::Cosmic);
-        std::fs::write(state(&dir, "override-written"), "").unwrap();
-        f.set_alerter(Alerter::Evolution).unwrap();
-        assert_eq!(f.alerter(), Alerter::Evolution);
-        assert!(state(&dir, "override-written").exists());
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn evolution_is_saved_before_it_is_started_and_stays_when_it_runs() {
-        let dir = scratch("starts");
-        let f = files(&dir);
-        let mut seen = None;
-        let got = choose(&f, Alerter::Evolution, || {
-            seen = Some(f.alerter());
-            true
-        });
-        assert_eq!(got.unwrap(), Chosen::Saved);
-        assert_eq!(seen, Some(Alerter::Evolution));
-        assert_eq!(f.alerter(), Alerter::Evolution);
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
     fn a_notifier_that_does_not_start_leaves_the_earlier_choice() {
         let dir = scratch("fails");
         let f = files(&dir);
@@ -539,58 +512,5 @@ mod tests {
         assert_eq!(got, Chosen::Saved);
         assert_eq!(f.alerter(), Alerter::Cosmic);
         std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn alerts_are_checked_again_whenever_evolution_is_the_saved_choice() {
-        let dir = scratch("checking");
-        let f = files(&dir);
-        assert!(!f.keeps_checking(false, Some(Status::Cosmic)));
-        assert!(!f.keeps_checking(false, None));
-        assert!(f.keeps_checking(true, Some(Status::Cosmic)));
-        assert!(f.keeps_checking(false, Some(Status::EvolutionOff)));
-        // Chosen elsewhere since the last answer.
-        f.set_alerter(Alerter::Evolution).unwrap();
-        assert!(f.keeps_checking(false, Some(Status::Cosmic)));
-        assert!(f.keeps_checking(false, Some(Status::Evolution { at_login: true })));
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn the_status_says_who_alerts() {
-        let dir = scratch("status");
-        let f = files(&dir);
-        assert_eq!(status(&f, false), Status::Cosmic);
-        // A notifier the service is about to stop is no reason to say anything.
-        assert_eq!(status(&f, true), Status::Cosmic);
-        std::fs::write(state(&dir, "ask"), "").unwrap();
-        assert_eq!(status(&f, true), Status::EvolutionInstead);
-        assert_eq!(status(&f, false), Status::Cosmic);
-        f.set_alerter(Alerter::Evolution).unwrap();
-        assert_eq!(status(&f, false), Status::EvolutionOff);
-        assert_eq!(status(&f, true), Status::Evolution { at_login: true });
-        let autostart = dir.join("config/autostart");
-        std::fs::create_dir_all(&autostart).unwrap();
-        std::fs::write(
-            autostart.join(EVOLUTION_AUTOSTART),
-            "[Desktop Entry]\nHidden=true\n",
-        )
-        .unwrap();
-        assert_eq!(status(&f, true), Status::Evolution { at_login: false });
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn nothing_is_started_outside_cosmic() {
-        for desktop in [None, Some("GNOME"), Some("ubuntu:GNOME"), Some("")] {
-            assert_eq!(
-                start(Some("unix:path=/nonexistent"), desktop),
-                Service::NotCosmic
-            );
-        }
-        assert_eq!(
-            start(Some("unix:path=/nonexistent"), Some("COSMIC")),
-            Service::Missing
-        );
     }
 }

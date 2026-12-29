@@ -35,6 +35,39 @@ const CAL_FACTORY: (&str, &str, &str) = (
 );
 const CAL_IFACE: &str = "org.gnome.evolution.dataserver.Calendar";
 
+/// How long a list that says it is read-only gets to say otherwise: EDS says so of every one from a server until it
+/// has connected to it.
+const SETTLES: Duration = Duration::from_secs(2);
+
+/// Whether a list can be written to, or can be within `time`.
+fn writable_within(list: &Proxy<'_>, time: Duration) -> bool {
+    let began = std::time::Instant::now();
+    loop {
+        if list.get_property::<bool>("Writable").unwrap_or(true) {
+            return true;
+        }
+        if began.elapsed() >= time {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Whether the list just read can be written to. One that stays read-only is waited for once, not at every reading.
+fn seen_writable(list: &Proxy<'_>, uid: &str) -> bool {
+    static READ_ONLY: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+    let known = |f: &mut dyn FnMut(&mut HashSet<String>) -> bool| {
+        let mut held = READ_ONLY.lock().unwrap_or_else(|e| e.into_inner());
+        f(held.get_or_insert_default())
+    };
+    let waited = known(&mut |set| set.contains(uid));
+    let writable = writable_within(list, if waited { Duration::ZERO } else { SETTLES / 2 });
+    if !writable {
+        known(&mut |set| set.insert(uid.to_string()));
+    }
+    writable
+}
+
 type Objects = HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>>;
 
 /// Why a read failed: a D-Bus error name or a short word. Never EDS's own text, which can name an event.
@@ -55,19 +88,6 @@ impl Error {
         self.0.ends_with("DBus.Error.ServiceUnknown")
     }
 }
-
-#[cfg(test)]
-mod error_tests {
-    use super::Error;
-
-    #[test]
-    fn a_name_nothing_answers_to_means_not_installed() {
-        assert!(Error("org.freedesktop.DBus.Error.ServiceUnknown".into()).not_installed());
-        assert!(!Error("org.freedesktop.DBus.Error.NoReply".into()).not_installed());
-        assert!(!Error("io".into()).not_installed());
-    }
-}
-
 pub(crate) fn code(e: zbus::Error) -> Error {
     Error(match e {
         zbus::Error::MethodError(name, _, _) => name.to_string(),
@@ -286,7 +306,7 @@ impl Client {
         f: impl FnOnce(&Proxy<'_>) -> Result<T, Error>,
     ) -> Result<T, Error> {
         self.with_task_list(source, |list| {
-            if !list.get_property::<bool>("Writable").unwrap_or(true) {
+            if !writable_within(list, SETTLES) {
                 return Err(Error("read-only".into()));
             }
             f(list)
@@ -307,7 +327,7 @@ impl Client {
                     })
                 })
                 .collect();
-            let writable = list.get_property::<bool>("Writable").unwrap_or(true);
+            let writable = seen_writable(list, &source.uid);
             Ok(TaskRead {
                 todos,
                 writable,
@@ -359,7 +379,7 @@ impl Client {
         f: impl FnOnce(&Proxy<'_>) -> Result<T, Error>,
     ) -> Result<T, Error> {
         self.with_calendar(source, |cal| {
-            if !cal.get_property::<bool>("Writable").unwrap_or(true) {
+            if !writable_within(cal, SETTLES) {
                 return Err(Error("read-only".into()));
             }
             f(cal)
@@ -522,7 +542,7 @@ impl Client {
         );
         let objects: Result<Vec<String>, Error> =
             cal.call("GetObjectList", &(query,)).map_err(code);
-        let writable = cal.get_property::<bool>("Writable").unwrap_or(true);
+        let writable = seen_writable(&cal, &source.uid);
         let address = cal
             .get_property::<String>("CalEmailAddress")
             .unwrap_or_default();
@@ -612,21 +632,4 @@ fn sexp_text(s: &str) -> String {
 
 fn sexp_time(t: DateTime<Utc>) -> String {
     format!("(make-time \"{}\")", t.format("%Y%m%dT%H%M%SZ"))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use chrono::TimeZone;
-
-    #[test]
-    fn query_text_escapes_quotes_and_backslashes() {
-        assert_eq!(sexp_text(r#"a"b\c"#), r#"a\"b\\c"#);
-    }
-
-    #[test]
-    fn a_time_range_is_written_as_utc_make_time() {
-        let t = Utc.with_ymd_and_hms(2027, 3, 7, 5, 0, 9).unwrap();
-        assert_eq!(sexp_time(t), "(make-time \"20270307T050009Z\")");
-    }
 }

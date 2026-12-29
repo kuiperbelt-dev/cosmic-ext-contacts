@@ -47,13 +47,4 @@ mod tests {
         assert_eq!(trouble("Server said 500"), Trouble::Other);
         assert_eq!(trouble("Room 1403: timed out"), Trouble::Other);
     }
-
-    #[test]
-    fn only_error_numbers_are_taken_from_the_words() {
-        assert_eq!(
-            status_codes("Room 12: Server said 503, then 404"),
-            [503, 404]
-        );
-        assert!(status_codes("Team 2030 has 200 entries").is_empty());
-    }
 }

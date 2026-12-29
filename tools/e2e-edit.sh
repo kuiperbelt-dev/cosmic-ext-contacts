@@ -340,14 +340,14 @@ if want quit; then
     RPID=$(cd "$GUI_REPO" && ./tools/test-eds.sh ctl "$RIG" pids 2> /dev/null | awk '/radicale-open/ {print $2}' | head -1)
     check "the open server's pid is known" test -n "$RPID"
     kill -STOP "$RPID"
-    check "the window is on screen before" bash -c "vdesk sh swaymsg -t get_tree 2> /dev/null | grep -q app_id.*contacts"
+    check "the window is on screen before" bash -c "vdesk sh swaymsg -t get_tree 2> /dev/null | grep -qi app_id.*contacts"
     vdesk sh wtype -M ctrl -k q -m ctrl > /dev/null
     ends_well "Ctrl+Q with the server stopped"
-    check "the window is gone" bash -c "! vdesk sh swaymsg -t get_tree 2> /dev/null | grep -q app_id.*contacts"
+    check "the window is gone" bash -c "! vdesk sh swaymsg -t get_tree 2> /dev/null | grep -qi app_id.*contacts"
     check "the delete still waits for its server" bash -c "! grep -q 'deletes finished' '$LOG'"
     FIRST_LOG=$LOG
     start_app
-    check "a second start shows its window meanwhile" bash -c "vdesk sh swaymsg -t get_tree 2> /dev/null | grep -q app_id.*contacts"
+    check "a second start shows its window meanwhile" bash -c "vdesk sh swaymsg -t get_tree 2> /dev/null | grep -qi app_id.*contacts"
     shotn 18-second-start
     kill -CONT "$RPID"
     check "the delete is finished once the server answers" wait_for "$FIRST_LOG" 'deletes finished after the window closed: 1 of 1' 40

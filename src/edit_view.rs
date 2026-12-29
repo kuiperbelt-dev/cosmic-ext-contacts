@@ -12,7 +12,7 @@ use crate::edit_app::MenuId;
 use crate::editor::{Add, DateOf, Op, Opt, Part, Session, Spot, Text};
 use crate::fl;
 use crate::form_row::{caption, field};
-use crate::layout::{Slot, label_h, tile_gap, value_h};
+use crate::layout::{Slot, label_h, tile_gap, tile_pad_v, value_h};
 
 /// The widest the form grows.
 const FORM_W: f32 = 620.0;
@@ -121,9 +121,17 @@ pub(crate) fn choice<'a>(
                 text::body(shown).width(Length::Fill).into()
             })
             .push(icon::from_name("pan-down-symbolic").size(if small { 12 } else { 16 }))
-            .height(Length::Fixed(if small { label_h() } else { value_h() })),
+            .height(Length::Fixed(if small {
+                label_h() - tile_pad_v()
+            } else {
+                value_h()
+            })),
     )
-    .padding(if small { [0, 0] } else { [0, sp.space_xs] })
+    .padding(if small {
+        cosmic::iced::Padding::ZERO.top(tile_pad_v())
+    } else {
+        cosmic::iced::Padding::from([0, sp.space_xs])
+    })
     .width(width)
     .class(if small {
         theme::Button::Text
@@ -711,7 +719,7 @@ fn names_under_picture<'a>(s: &'a Session, id: widget::Id) -> Element<'a, Messag
         .push(kind_button(s, fl!("edit-person"), false))
         .push(kind_button(s, fl!("edit-company"), true));
     let mut col = column::with_capacity(3)
-        .spacing(sp.space_xs)
+        .spacing(sp.space_xxs)
         .width(Length::Fill);
     let name = |label: String, v: &'a str, t: Text| {
         labeled(label, Length::Shrink, v, move |x| Op::Text(t, x))

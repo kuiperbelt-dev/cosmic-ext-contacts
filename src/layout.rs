@@ -62,9 +62,10 @@ pub const TILE_PAD_H: f32 = 14.0;
 /// The height of the notes box.
 pub const NOTES_H: f32 = 120.0;
 
-/// The space under the content of a tile. Above it there is none: the label's row carries its own.
+/// The space under the content of a tile. Above it there is none: the label's row carries its own, and draws
+/// its text this far below the middle of the row, where a caption of a tile stands.
 pub fn tile_pad_v() -> f32 {
-    f32::from(theme::spacing().space_xxs)
+    f32::from(theme::spacing().space_xxs.saturating_sub(2).max(4))
 }
 
 /// The height of the small label at the top of a tile, a caption on the card and a menu button in the form.
@@ -97,6 +98,17 @@ pub fn cell_w() -> f32 {
     f32::from(theme::spacing().space_l) + 4.0
 }
 
+/// The height of a name input of the header.
+fn name_h() -> f32 {
+    19.0 + 2.0 * f32::from(theme::spacing().space_xxs)
+}
+
+/// The height of a radio button with its label: at least as tall as a text button.
+pub fn radio_h() -> f32 {
+    let sp = theme::spacing();
+    f32::from(sp.space_l).max(21.0 + 2.0 * f32::from(sp.space_xxs))
+}
+
 /// The height of the header: the picture, then the name (card) or the picture's buttons and three rows of name
 /// inputs (form). The form's is the taller, so the card centers its name and buttons in the room left under the
 /// picture.
@@ -105,8 +117,10 @@ pub fn header_h() -> f32 {
     CARD_PHOTO
         + f32::from(sp.space_xxs)
         + f32::from(sp.space_l)
-        + 3.0 * value_h()
-        + 3.0 * f32::from(sp.space_xs)
+        + f32::from(sp.space_xs)
+        + 2.0 * name_h()
+        + radio_h()
+        + 2.0 * f32::from(sp.space_xxs)
 }
 /// The widest the name inputs of the header grow.
 pub const NAME_INPUTS_W: f32 = 420.0;

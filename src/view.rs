@@ -68,6 +68,8 @@ pub fn header_start(app: &App) -> Vec<Element<'_, Message>> {
     if st.layout == Layout::Narrow && st.pane == Pane::Card {
         v.push(
             button::icon(icon::from_name("go-previous-symbolic"))
+                // The header is 32 px high inside at every density: more padding than 8 cuts the icon.
+                .padding(theme::spacing().space_xxs.min(8))
                 .on_press(Message::Back)
                 .tooltip(fl!("back"))
                 .into(),

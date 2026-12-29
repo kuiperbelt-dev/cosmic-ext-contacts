@@ -53,7 +53,7 @@ pub fn radio<'a>(label: String, chosen: bool, on: Message) -> Element<'a, Messag
             .align_y(Alignment::Center)
             .push(mark)
             .push(text::body(label))
-            .height(Length::Fixed(layout::value_h())),
+            .height(Length::Fixed(layout::radio_h())),
     )
     .padding([0, sp.space_xs])
     .class(crate::view::list_item())
@@ -64,6 +64,7 @@ pub fn radio<'a>(label: String, chosen: bool, on: Message) -> Element<'a, Messag
 /// The small label at the top of a tile.
 pub fn caption<'a>(label: String) -> Element<'a, Message> {
     container(text::caption(label))
+        .padding(cosmic::iced::Padding::ZERO.top(layout::tile_pad_v()))
         .height(Length::Fixed(layout::label_h()))
         .align_y(Alignment::Center)
         .into()

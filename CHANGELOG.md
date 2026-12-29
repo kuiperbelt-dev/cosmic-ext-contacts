@@ -2,6 +2,7 @@
 
 ## 0.2.4 (not released yet)
 
+- Buttons and spacing follow the density set in COSMIC.
 - Sign in, Change picture and Remove picture are buttons.
 
 ## 0.2.3 (2026-12-28)

@@ -839,6 +839,16 @@ impl Application for App {
     }
 
     /// The compositor closed the window.
+    // The list's line heights follow the density, so its lines are laid out again with the theme.
+    fn system_theme_update(
+        &mut self,
+        _keys: &[&'static str],
+        _theme: &cosmic::cosmic_theme::Theme,
+    ) -> Task<Message> {
+        let y = self.state.rebuild();
+        self.scroll_task(y)
+    }
+
     fn on_close_requested(&self, id: cosmic::iced::window::Id) -> Option<Message> {
         self.menus.closed(id);
         crate::edit_ops::closing_ends_app(id, self.main_window())

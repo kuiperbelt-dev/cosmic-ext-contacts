@@ -5,13 +5,20 @@ use std::ops::Range;
 use std::time::Duration;
 
 use contacts_core::{ContactId, Heading};
+use cosmic::theme;
 
-/// Height of a letter heading.
-pub const HEAD_H: f32 = 32.0;
-/// Height of a contact row.
-pub const ROW_H: f32 = 56.0;
 /// Lines built beyond each edge of the view.
 pub const OVERSCAN: usize = 3;
+
+/// Height of a letter heading.
+pub fn head_h() -> f32 {
+    f32::from(theme::spacing().space_l)
+}
+
+/// Height of a contact row: the picture or two lines of text, with room around them.
+pub fn row_h() -> f32 {
+    40.0 + 2.0 * f32::from(theme::spacing().space_xxs)
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Line {
@@ -22,8 +29,8 @@ pub enum Line {
 impl Line {
     pub fn height(&self) -> f32 {
         match self {
-            Line::Heading(_) => HEAD_H,
-            Line::Contact(_) => ROW_H,
+            Line::Heading(_) => head_h(),
+            Line::Contact(_) => row_h(),
         }
     }
 }

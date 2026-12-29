@@ -12,7 +12,7 @@ use crate::edit_app::MenuId;
 use crate::editor::{Add, DateOf, Op, Opt, Part, Session, Spot, Text};
 use crate::fl;
 use crate::form_row::{caption, field};
-use crate::layout::{LABEL_H, Slot, TILE_GAP};
+use crate::layout::{Slot, label_h, tile_gap, value_h};
 
 /// The widest the form grows.
 const FORM_W: f32 = 620.0;
@@ -92,9 +92,6 @@ fn width_of(width: Length) -> f32 {
     }
 }
 
-/// The height of a standard button.
-const BUTTON_H: f32 = 32.0;
-
 /// A list under its button, their left edges in line. Centered, a list wider than its button reaches past the
 /// pane.
 fn under(button_h: f32) -> widget::popover::Position {
@@ -123,13 +120,10 @@ pub(crate) fn choice<'a>(
             } else {
                 text::body(shown).width(Length::Fill).into()
             })
-            .push(icon::from_name("pan-down-symbolic").size(if small { 12 } else { 16 })),
+            .push(icon::from_name("pan-down-symbolic").size(if small { 12 } else { 16 }))
+            .height(Length::Fixed(if small { label_h() } else { value_h() })),
     )
-    .padding(if small {
-        [0, 0]
-    } else {
-        [sp.space_xxs, sp.space_xs]
-    })
+    .padding(if small { [0, 0] } else { [0, sp.space_xs] })
     .width(width)
     .class(if small {
         theme::Button::Text
@@ -140,7 +134,7 @@ pub(crate) fn choice<'a>(
         (!open).then_some(id),
     )));
     let mut p = widget::popover(toggle)
-        .position(under(if small { LABEL_H } else { BUTTON_H }))
+        .position(under(if small { label_h() } else { value_h() }))
         .on_close(Message::Edit(crate::edit_app::EditMsg::Menu(None)));
     if open {
         let mut list = column::with_capacity(options.len());
@@ -186,7 +180,7 @@ fn label_menu<'a>(
         move |p| op(Op::Label(kind, i, p)),
     );
     container(menu)
-        .height(Length::Fixed(LABEL_H))
+        .height(Length::Fixed(label_h()))
         .align_y(Alignment::Center)
         .into()
 }
@@ -279,7 +273,7 @@ fn address_row<'a>(
         ),
     );
     let mut col = column::with_capacity(6)
-        .spacing(crate::layout::LINE_GAP)
+        .spacing(crate::layout::line_gap())
         .push(street)
         .push(line(fl!("edit-street-2"), &a.extended, Part::Extended));
     if !a.po_box.is_empty() {
@@ -468,7 +462,7 @@ fn add_menu<'a>(app: &'a App, s: &Session) -> Element<'a, Message> {
             (!open).then_some(MenuId::Add),
         )));
     let mut p = widget::popover(toggle)
-        .position(under(BUTTON_H))
+        .position(under(f32::from(sp.space_l)))
         .on_close(Message::Edit(crate::edit_app::EditMsg::Menu(None)));
     if open {
         let mut menu = column::with_capacity(items.len());
@@ -813,7 +807,7 @@ pub fn form<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
         crate::settings::NameOrder::FirstLast,
     );
     let mut col = column::with_capacity(24)
-        .spacing(TILE_GAP)
+        .spacing(tile_gap())
         .width(Length::Fill)
         .max_width(FORM_W);
     let signed_out = app.state.signed_out_account(&s.book).map(|account| {
@@ -991,7 +985,7 @@ fn framed_form<'a>(
     crate::form_row::pane(
         Some(title),
         vec![cancel.into(), done.into()],
-        account_bar::slots::under(above, TILE_GAP, body)
+        account_bar::slots::under(above, tile_gap(), body)
             .max_width(FORM_W)
             .into(),
         app.card_scroll_id.clone(),

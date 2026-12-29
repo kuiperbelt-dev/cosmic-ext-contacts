@@ -850,10 +850,8 @@ checksum = "a6ef517f0926dd24a1582492c791b6a4818a4d94e789a334894aa15b0d12f55c"
 name = "contacts-core"
 version = "0.1.0"
 dependencies = [
- "contacts-core",
  "encoding_rs",
  "sha2",
- "tempfile",
  "unicode-normalization",
 ]
 
@@ -986,8 +984,8 @@ dependencies = [
  "cosmic-ext-new-id",
  "cosmic-ext-parts",
  "cosmic-keylabel",
- "eds",
  "eds-calendar",
+ "eds-contacts",
  "encoding_rs",
  "futures",
  "i18n-embed",
@@ -1487,19 +1485,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
-name = "eds"
-version = "0.1.0"
-dependencies = [
- "async-channel",
- "async-executor",
- "async-io",
- "eds-calendar",
- "futures-lite",
- "serde",
- "zbus 5.19.0",
-]
-
-[[package]]
 name = "eds-calendar"
 version = "0.1.0"
 dependencies = [
@@ -1508,6 +1493,18 @@ dependencies = [
  "chrono-tz",
  "iana-time-zone",
  "unicode-normalization",
+ "zbus 5.19.0",
+]
+
+[[package]]
+name = "eds-contacts"
+version = "0.1.0"
+dependencies = [
+ "async-channel",
+ "async-executor",
+ "async-io",
+ "futures-lite",
+ "serde",
  "zbus 5.19.0",
 ]
 

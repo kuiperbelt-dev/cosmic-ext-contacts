@@ -1,4 +1,4 @@
-//! Write tests against private EDS rigs (tools/test-eds.sh). Each test starts its own rig, so the
+//! Write tests against private EDS rigs (rig/test-eds.sh). Each test starts its own rig, so the
 //! tests run side by side. Every test checks what the state machine reports and what the server holds.
 #![allow(dead_code)]
 
@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use async_io::Timer;
-use eds::{
+use eds_contacts::{
     Book, Config, DeleteOutcome, Event, Handle, PhotoRoots, Replaced, Save, SaveOutcome, Status,
     TakeBack, TakenBack, Tally, Unavailable,
 };
@@ -29,7 +29,7 @@ fn a_plain_save_is_saved_and_the_server_has_it() {
     let edited = with_note(&orig, "saved plainly");
     let card = saved_card(f.save(DAV, Some(&orig), &edited));
     assert_eq!(note_of(&card), "saved plainly");
-    assert_ne!(eds::etag_of(&card), eds::etag_of(&orig));
+    assert_ne!(eds_contacts::etag_of(&card), eds_contacts::etag_of(&orig));
     assert_eq!(f.server_note("book", UID).as_deref(), Some("saved plainly"));
     assert_eq!(f.proxy.count("PUT"), 1);
     f.s.logs.assert_clean();
@@ -156,7 +156,9 @@ fn a_read_only_collection_refuses_a_new_card_and_an_edit_and_the_server_is_untou
     let orig = f.card(RO, &uid);
     let created = f.save(RO, None, &card("rig-ro-new1", "Newly Made"));
     match &created {
-        SaveOutcome::NotSaved { reason } => assert!(eds::is_permission_denied(reason), "{reason}"),
+        SaveOutcome::NotSaved { reason } => {
+            assert!(eds_contacts::is_permission_denied(reason), "{reason}")
+        }
         other => panic!("{other:?}"),
     }
     let edited = f.save(RO, Some(&orig), &with_note(&orig, "edit"));

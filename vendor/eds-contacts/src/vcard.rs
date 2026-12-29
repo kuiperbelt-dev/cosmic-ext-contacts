@@ -27,6 +27,7 @@ pub fn card_uid(card: &str) -> Option<String> {
     None
 }
 
+#[cfg(feature = "write")]
 /// `card` written to go over `stored`: with the stored card's revision and the lines EDS keeps about it (its ETag
 /// among them), without which the change is refused.
 pub fn with_bookkeeping(stored: &str, card: &str) -> String {

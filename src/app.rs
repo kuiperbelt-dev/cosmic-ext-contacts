@@ -762,7 +762,7 @@ impl Application for App {
             search_id: widget::Id::new("contact-search"),
             show_loading_label: false,
             keyboard_focus: false,
-            accounts_installed: eds::online_accounts_installed(),
+            accounts_installed: eds_calendar::online_accounts_installed(),
             accounts_missing: false,
             config_handle: settings::handle(),
             divider_drag: None,
@@ -1230,7 +1230,7 @@ impl App {
                 return self.scroll_task(Some(y.unwrap_or(0.0)));
             }
             Message::OpenAccounts => {
-                if let Err(e) = eds::open_online_accounts() {
+                if let Err(e) = eds_calendar::open_online_accounts() {
                     log(&format!("could not start Online Accounts: {:?}", e.kind()));
                     self.accounts_missing = true;
                     self.ed.menu = None;

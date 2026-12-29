@@ -1,7 +1,8 @@
-//! Every D-Bus call the crate makes goes through [`call`] or [`write_call`]. `call` has a time limit and
+//! Every D-Bus call the crate makes goes through [`call`] or `write_call`. `call` has a time limit and
 //! a read-only list of method names; nothing that writes is on it. The only writes are the three card
-//! calls of [`write_call`], which always pass the fail-on-conflict flag: no caller can choose a flag, so
-//! the flags that overwrite the server (0) or silently drop the edit (4) cannot be sent.
+//! calls of `write_call`, built with the `write` feature, which always pass the fail-on-conflict flag: no
+//! caller can choose a flag, so the flags that overwrite the server (0) or silently drop the edit (4)
+//! cannot be sent.
 
 use std::time::Duration;
 
@@ -129,9 +130,11 @@ where
 }
 
 /// The flag that makes EDS refuse a write when the server's card is newer than the one we hold.
+#[cfg(feature = "write")]
 const FAIL_ON_CONFLICT: u32 = 1;
 
 /// A card write.
+#[cfg(feature = "write")]
 pub(crate) enum CardWrite<'a> {
     Create(&'a str),
     Modify(&'a str),
@@ -141,6 +144,7 @@ pub(crate) enum CardWrite<'a> {
     RemoveAll(&'a [&'a str]),
 }
 
+#[cfg(feature = "write")]
 pub(crate) async fn write_call(
     conn: &Connection,
     dest: &str,

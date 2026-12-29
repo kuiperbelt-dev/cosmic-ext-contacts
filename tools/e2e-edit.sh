@@ -101,7 +101,7 @@ imported() {
 }
 
 # card BOOK UID: the card as the book holds it, one line per line.
-card() { (cd "$GUI_REPO" && ./tools/test-eds.sh ctl "$RIG" exec python3 -I tools/rig-cards.py dump "$1") 2> /dev/null | python3 -I -c '
+card() { (cd "$GUI_REPO" && ./tools/test-eds.sh ctl "$RIG" exec python3 -I vendor/eds-contacts/rig/rig-cards.py dump "$1") 2> /dev/null | python3 -I -c '
 import sys
 uid = sys.argv[1]
 text = sys.stdin.read().replace("\r\n", "\n")
@@ -119,7 +119,7 @@ gone = [l for l in a if l not in b]
 new = [l for l in b if l not in a]
 print(" ".join(sorted({l.split(":")[0].split(";")[0] for l in gone + new})))
 ' "$1" "$2"; }
-count_cards() { (cd "$GUI_REPO" && ./tools/test-eds.sh ctl "$RIG" exec python3 -I tools/rig-cards.py dump "$1") 2> /dev/null | grep -c '^BEGIN:VCARD'; }
+count_cards() { (cd "$GUI_REPO" && ./tools/test-eds.sh ctl "$RIG" exec python3 -I vendor/eds-contacts/rig/rig-cards.py dump "$1") 2> /dev/null | grep -c '^BEGIN:VCARD'; }
 drafts_dir() { echo "$RIG/state/cosmic-ext-contacts/drafts"; }
 draft_files() { ls "$(drafts_dir)"/*.draft 2> /dev/null | wc -l; }
 
@@ -215,7 +215,7 @@ if want new; then
     expect 'edit=none notice=none drafts=0' "the new contact is saved" 20
     sleep 1
     check "the book has one more card" test "$(count_cards $BOOK)" = "$((n0 + 1))"
-    new=$( (cd "$GUI_REPO" && ./tools/test-eds.sh ctl "$RIG" exec python3 -I tools/rig-cards.py dump $BOOK) 2> /dev/null | tr -d '\r' | awk -v RS='END:VCARD' '/FN:Newton Placeholder/')
+    new=$( (cd "$GUI_REPO" && ./tools/test-eds.sh ctl "$RIG" exec python3 -I vendor/eds-contacts/rig/rig-cards.py dump $BOOK) 2> /dev/null | tr -d '\r' | awk -v RS='END:VCARD' '/FN:Newton Placeholder/')
     check "the empty phone and email of a new contact are not saved" bash -c '[[ $1 == *Newton* && $1 != *TEL* && $1 != *EMAIL* ]]' _ "$new"
     stop_app
 fi
@@ -425,7 +425,7 @@ if want conflict; then
     chord ctrl e
     expect 'edit=open' "the form opens"
     typed "dan"
-    (cd "$GUI_REPO" && ./tools/test-eds.sh ctl "$RIG" exec python3 -I tools/rig-cards.py modify $BOOK $UID4 "Works" "Labs") > /dev/null 2>&1
+    (cd "$GUI_REPO" && ./tools/test-eds.sh ctl "$RIG" exec python3 -I vendor/eds-contacts/rig/rig-cards.py modify $BOOK $UID4 "Works" "Labs") > /dev/null 2>&1
     sleep 1.5
     chord ctrl s
     expect 'edit=none notice=none drafts=0' "a change to another field merges and saves" 25
@@ -440,7 +440,7 @@ if want conflict; then
     chord ctrl e
     expect 'edit=open' "the form opens again"
     typed " Lee"
-    (cd "$GUI_REPO" && ./tools/test-eds.sh ctl "$RIG" exec python3 -I tools/rig-cards.py modify $BOOK $UID4 "N:$FAMILY;$GIVEN" "N:$FAMILY;Jordan") > /dev/null 2>&1
+    (cd "$GUI_REPO" && ./tools/test-eds.sh ctl "$RIG" exec python3 -I vendor/eds-contacts/rig/rig-cards.py modify $BOOK $UID4 "N:$FAMILY;$GIVEN" "N:$FAMILY;Jordan") > /dev/null 2>&1
     sleep 1.5
     chord ctrl s
     expect 'edit=clash' "the same field on both sides shows the clash" 25
@@ -538,7 +538,7 @@ if want deleted; then
     chord ctrl e
     expect 'edit=open' "the form opens"
     typed " Anne"
-    (cd "$GUI_REPO" && ./tools/test-eds.sh ctl "$RIG" exec python3 -I tools/rig-cards.py remove $BOOK $UID9) > /dev/null 2>&1
+    (cd "$GUI_REPO" && ./tools/test-eds.sh ctl "$RIG" exec python3 -I vendor/eds-contacts/rig/rig-cards.py remove $BOOK $UID9) > /dev/null 2>&1
     sleep 1.5
     chord ctrl s
     expect 'edit=open notice=deleted' "saving a deleted contact says so" 25
@@ -578,7 +578,7 @@ if want import; then
     check "the book has three more cards" test "$(count_cards $BOOK)" = "$((n0 + 3))"
     card $BOOK $UIDI > "$WORK/after.vcf"
     check "the card already there is untouched" test "$(changed_lines "$WORK/before.vcf" "$WORK/after.vcf")" = ""
-    (cd "$GUI_REPO" && ./tools/test-eds.sh ctl "$RIG" exec python3 -I tools/rig-cards.py dump $BOOK) 2> /dev/null > "$WORK/dump.txt"
+    (cd "$GUI_REPO" && ./tools/test-eds.sh ctl "$RIG" exec python3 -I vendor/eds-contacts/rig/rig-cards.py dump $BOOK) 2> /dev/null > "$WORK/dump.txt"
     zed=$(awk -v RS='END:VCARD' '/FN:Zed Sample/' "$WORK/dump.txt")
     check "the imported card with a file link was stored without it" bash -c '[[ $1 == *"Zed Sample"* && $1 != *PHOTO* ]]' _ "$zed"
     old=$(awk -v RS='END:VCARD' '/long line/' "$WORK/dump.txt")

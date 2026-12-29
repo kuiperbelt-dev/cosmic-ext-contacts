@@ -153,7 +153,7 @@ fn forward(
 // ----------------------------------------------------------------------------------------- helpers
 
 /// Strict and simple: every FN and NOTE line of the intended card is a line of the stored one.
-fn notes_match() -> eds::Matcher {
+fn notes_match() -> eds_contacts::Matcher {
     Arc::new(|intended: &str, stored: &str| {
         let stored: Vec<&str> = stored.lines().collect();
         intended
@@ -163,7 +163,7 @@ fn notes_match() -> eds::Matcher {
     })
 }
 
-fn recv<T>(rx: &eds::Receiver<T>, secs: u64) -> T {
+fn recv<T>(rx: &eds_contacts::Receiver<T>, secs: u64) -> T {
     future::block_on(future::or(async { rx.recv().await.ok() }, async {
         Timer::after(Duration::from_secs(secs)).await;
         None

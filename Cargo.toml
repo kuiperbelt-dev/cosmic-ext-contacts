@@ -7,13 +7,15 @@ description = "Contacts app for the COSMIC desktop"
 repository = "https://github.com/kuiperbelt-dev/cosmic-ext-contacts"
 
 [workspace]
-members = ["crates/contacts-core", "crates/eds", "crates/cosmic-keylabel"]
+members = ["crates/cosmic-keylabel"]
 # Copies of shared code: their tests run where the code is kept.
 exclude = ["vendor"]
 
 [dependencies]
-contacts-core = { path = "crates/contacts-core" }
-eds = { path = "crates/eds" }
+# Contact cards and the address books of Evolution Data Server, with writing; copies of code shared with
+# other apps (vendor/README.md).
+contacts-core = { path = "vendor/contacts-core" }
+eds = { package = "eds-contacts", path = "vendor/eds-contacts", features = ["write"] }
 # Which online accounts work, and the rules for saying so; a copy of code shared with other apps (vendor/README.md).
 eds-calendar = { path = "vendor/eds-calendar" }
 # The warning bar for such an account, shared the same way.

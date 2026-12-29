@@ -17,6 +17,7 @@ use crate::event::{Book, CardBatch, Event, Status, Unavailable};
 use crate::log::Log;
 use crate::mirror::Mirror;
 use crate::source::{BookSource, RawSource, address_books};
+#[cfg(feature = "write")]
 use crate::steps::{RefreshWatch, is_put_refusal};
 use crate::{Command, Config};
 
@@ -42,12 +43,16 @@ pub(crate) struct Shared {
     pub(crate) books: HashMap<String, BookEntry>,
     mirrors: HashMap<String, Mirror>,
     /// The current connection and the registry's name on it, for the write tasks that outlive a session.
+    #[cfg(feature = "write")]
     pub(crate) conn: Option<Connection>,
+    #[cfg(feature = "write")]
     pub(crate) sources_name: String,
+    #[cfg(feature = "write")]
     pub(crate) writers: HashMap<String, Sender<crate::writer::WriteReq>>,
 }
 
 /// Where an open book lives on the bus.
+#[cfg(feature = "write")]
 #[derive(Clone)]
 pub(crate) struct Link {
     pub(crate) name: String,
@@ -59,7 +64,9 @@ pub(crate) struct Link {
 pub(crate) struct BookEntry {
     pub(crate) src: BookSource,
     /// Set while the book is open.
+    #[cfg(feature = "write")]
     pub(crate) link: Option<Link>,
+    #[cfg(feature = "write")]
     pub(crate) watch: RefreshWatch,
     pub(crate) online: bool,
     writable: bool,
@@ -73,7 +80,9 @@ impl BookEntry {
     fn new(src: BookSource) -> Self {
         BookEntry {
             src,
+            #[cfg(feature = "write")]
             link: None,
+            #[cfg(feature = "write")]
             watch: RefreshWatch::default(),
             writable: false,
             online: true,
@@ -229,6 +238,7 @@ pub(crate) async fn run(
                 while let Ok(c) = cmds.recv().await {
                     match c {
                         Command::Retry => return,
+                        #[cfg(feature = "write")]
                         Command::Write(req) => {
                             crate::writer::dispatch(ex, &cfg, &log, &shared, req)
                         }
@@ -359,6 +369,7 @@ async fn session(
         return Err(Unavailable::NotInstalled);
     };
     ctx.factory = books_name.into();
+    #[cfg(feature = "write")]
     {
         let mut sh = shared.borrow_mut();
         sh.conn = Some(ctx.conn.clone());
@@ -455,6 +466,7 @@ async fn session(
                 }
             }
             Tick::Command(None) => future::pending::<()>().await,
+            #[cfg(feature = "write")]
             Tick::Command(Some(Command::Write(req))) => {
                 crate::writer::dispatch(ex, cfg, log, shared, req);
             }
@@ -538,6 +550,7 @@ async fn book_loop(ctx: Ctx, uid: String, cmds: Receiver<BookCmd>) {
     loop {
         let began = Instant::now();
         let ended = book_session(&ctx, &uid, &cmds).await;
+        #[cfg(feature = "write")]
         ctx.update(&uid, |e| e.link = None);
         match ended {
             Ended::Stopped => return,
@@ -605,6 +618,7 @@ async fn book_session_inner(
         .await?;
     let writable: bool = get_property(&ctx.conn, &name, &path, BOOK_IFACE, "Writable", to).await?;
     let online: bool = get_property(&ctx.conn, &name, &path, BOOK_IFACE, "Online", to).await?;
+    #[cfg(feature = "write")]
     let remote = ctx
         .shared
         .borrow()
@@ -666,11 +680,14 @@ async fn book_session_inner(
     ctx.update(uid, |e| {
         e.writable = writable;
         e.online = online;
-        e.link = Some(Link {
-            name: name.clone(),
-            path: path.clone(),
-            remote,
-        });
+        #[cfg(feature = "write")]
+        {
+            e.link = Some(Link {
+                name: name.clone(),
+                path: path.clone(),
+                remote,
+            });
+        }
         e.opened = true;
         e.loaded = false;
         e.failed = false;
@@ -744,12 +761,21 @@ async fn book_session_inner(
                 }
             }
             Got::BookError(Some(Ok(m))) => {
-                // Only a refused upload (400, 413, 415, 422) means the server was reached and said no to some card.
-                let text = m.body().deserialize::<String>().ok();
-                let rejection = text.as_deref().is_some_and(is_put_refusal);
-                ctx.log
-                    .line(&format!("book error signal http_rejection={rejection}"));
-                ctx.update(uid, |e| e.watch.record_error(text.as_deref()));
+                #[cfg(not(feature = "write"))]
+                {
+                    let _ = m;
+                    ctx.log.line("book error signal");
+                }
+                #[cfg(feature = "write")]
+                {
+                    // Only a refused upload (400, 413, 415, 422) means the server was reached and said no to
+                    // some card.
+                    let text = m.body().deserialize::<String>().ok();
+                    let rejection = text.as_deref().is_some_and(is_put_refusal);
+                    ctx.log
+                        .line(&format!("book error signal http_rejection={rejection}"));
+                    ctx.update(uid, |e| e.watch.record_error(text.as_deref()));
+                }
             }
             Got::BookError(_) => return Ok(Ended::NameLost),
             Got::Props(Some(Err(_))) | Got::View(Some(Err(_))) => return Ok(Ended::NameLost),
@@ -810,6 +836,7 @@ fn handle_view_message(
                 message.len()
             ));
             if message.is_empty() {
+                #[cfg(feature = "write")]
                 ctx.update(uid, |e| e.watch.progress_empty = true);
             }
         }

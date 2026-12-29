@@ -7,7 +7,7 @@ struct Rig {
 }
 
 fn script() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/test-eds.sh")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("rig/test-eds.sh")
 }
 
 impl Rig {
@@ -19,7 +19,7 @@ impl Rig {
             .env_remove("WAYLAND_DISPLAY")
             .env_remove("DISPLAY")
             .output()
-            .expect("tools/test-eds.sh runs");
+            .expect("rig/test-eds.sh runs");
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(out.status.success(), "the rig did not start:\n{stderr}");
         let stdout = String::from_utf8_lossy(&out.stdout);
@@ -121,7 +121,7 @@ impl Rig {
             .arg("ctl")
             .arg(&self.dir)
             .args(["exec", "python3", "-I"])
-            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/rig-cards.py"))
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("rig/rig-cards.py"))
             .args(["dump", book])
             .output()
             .unwrap();
@@ -181,7 +181,7 @@ fn doc_portal_mounted() -> bool {
 struct Logs(Arc<Mutex<Vec<String>>>);
 
 impl Logs {
-    fn sink(&self) -> eds::LogSink {
+    fn sink(&self) -> eds_contacts::LogSink {
         let v = self.0.clone();
         Arc::new(move |l| v.lock().unwrap().push(l.to_string()))
     }
@@ -242,7 +242,7 @@ struct Model {
 }
 
 fn uid_of(card: &str) -> String {
-    eds::card_uid(card).expect("every card has a UID")
+    eds_contacts::card_uid(card).expect("every card has a UID")
 }
 
 fn fn_of(card: &str) -> String {
@@ -354,7 +354,7 @@ impl Session {
         rig.assert_private();
         let logs = Logs::default();
         Session {
-            handle: eds::start(rig.config(&logs)),
+            handle: eds_contacts::start(rig.config(&logs)),
             model: Model::default(),
             logs,
             began: Instant::now(),

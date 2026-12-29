@@ -207,7 +207,7 @@ pub fn dialog(app: &App) -> Option<Element<'_, Message>> {
 
 /// The accounts tool is not installed: says so and offers the command that installs it.
 fn accounts_dialog() -> Element<'static, Message> {
-    let command = eds::accounts_install_command();
+    let command = eds_calendar::accounts_install_command();
     widget::dialog()
         .title(fl!("accounts-missing-title"))
         .body(fl!("accounts-missing-body"))

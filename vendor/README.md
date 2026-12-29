@@ -1,12 +1,14 @@
 # Code carried in this repository
 
-Do not edit `eds-calendar/`, `account-bar/`, `fake-goa.py` or `cosmic-ext-parts/` here. They are copies of
-code shared with other apps. `tools/sync-shared.sh` makes the first three; its `--check` fails when they differ from the
-source.
+Do not edit `eds-calendar/`, `eds-contacts/`, `contacts-core/`, `account-bar/`, `fake-goa.py` or
+`cosmic-ext-parts/` here. They are copies of code shared with other apps. `tools/sync-shared.sh` makes all but
+the last; its `--check` fails when they differ from the source.
 
 | Path | What it is | Source commit | License |
 |---|---|---|---|
-| `eds-calendar/` | Evolution Data Server over D-Bus; Contacts uses its account health and sign-in rules | cosmic-ext-eds dac5e596a78d2078fc92d873de703dc8522927a8 | GPL-3.0-or-later |
+| `eds-calendar/` | Evolution Data Server over D-Bus; Contacts uses its account health and sign-in rules | cosmic-ext-eds 9927341752c456c0d452579e3c80ab1b28e5e540 | GPL-3.0-or-later |
+| `eds-contacts/` | address books over D-Bus, with writing, and the private test server in `rig/` | the same | GPL-3.0-or-later |
+| `contacts-core/` | contact cards: reading, searching, merging and writing vCards | the same | GPL-3.0-or-later |
 | `account-bar/` | the warning bar and mark for an online account that is not working | the same | GPL-3.0-or-later |
 | `fake-goa.py` | a stand-in Online Accounts for tests | the same | GPL-3.0-or-later |
 | `cosmic-ext-parts/` | menus, drawer, sidebar, search box and empty page; copied by that repository's `tools/copy-to.sh` | named in its `SOURCE` | GPL-3.0-or-later |

@@ -1,4 +1,4 @@
-//! Tests against a private EDS (tools/test-eds.sh). Run with `tools/test-eds.sh test`.
+//! Tests against a private EDS (rig/test-eds.sh). Run with `rig/test-eds.sh test`.
 //! A missing EDS, D-Bus or Radicale fails the run with what to install; nothing is skipped.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use async_io::Timer;
-use eds::{
+use eds_contacts::{
     Book, Config, Event, Handle, PhotoError, PhotoRoots, Status, Unavailable, read_photo_in,
 };
 use futures_lite::future;

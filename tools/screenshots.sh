@@ -176,7 +176,7 @@ export RIG_VARIED=1
 # The books are named as people name them: some of these pictures are in the documentation.
 export RIG_NAME_DAV=Family RIG_NAME_RO="Company directory" RIG_NAME_LOCKED=Alumni
 rig_start --local 14 --dav 5 --ro 3
-"$GUI_REPO/tools/test-eds.sh" ctl "$RIG" exec python3 -I "$GUI_REPO/tools/rig-cards.py" showcase > /dev/null
+"$GUI_REPO/tools/test-eds.sh" ctl "$RIG" exec python3 -I "$GUI_REPO/vendor/eds-contacts/rig/rig-cards.py" showcase > /dev/null
 width_theme_loop main_rig_scenes
 
 if wanted_any book_failed book_failed_rows; then

@@ -382,14 +382,13 @@ Sextant's `src/accounts` is read-only and refreshes by rereading everything ever
 | `kit/ical.rs`, `kit/recur.rs` | Nothing for contacts. The calendar project will want them |
 | `tools/eds-check.sh` | Same method, extended with saves and a CardDAV server |
 
-**Recommendation: shared crates, owned by this repository.** `crates/eds` and `crates/contacts-core` live in
-this workspace, because this app has the stricter needs. Sextant later takes them as a git dependency pinned
-to a commit, and deletes its copies. That needs this repository to be somewhere Sextant's build can fetch. Until then its code is the starting point and Sextant does not change.
-Copying for good would leave two vCard parsers to fix. Both projects are GPL-3.0-or-later.
+**The crates are kept in cosmic-ext-eds**, as `eds-contacts` and `contacts-core`, beside `eds-calendar`. This app
+and Print Queue carry copies made by a script (`vendor/README.md`); Print Queue's is built without the `write`
+feature. Sextant can carry them the same way. There is one vCard parser to fix. All projects are
+GPL-3.0-or-later.
 
-For the calendar project: source discovery, sign-in warnings, the private-EDS test setup and birthdays are
-worth sharing. If it needs `eds` too, that crate moves to its own repository then. EDS already has a
-calendar backend built from contacts, which is probably how birthdays appear.
+For the calendar project: sign-in warnings are shared through `eds-calendar`. EDS already has a calendar backend
+built from contacts, which is probably how birthdays appear.
 
 ## Accounts
 

@@ -1,9 +1,12 @@
 //! Evolution Data Server over D-Bus: address books, live views, account status and card writes.
 //!
-//! [`start`] runs a worker thread that talks to EDS and sends [`Event`]s over a channel. Writes are
-//! requested with [`Handle::save`], [`Handle::delete`] and friends; each returns a receiver for its
-//! outcome. The crate never writes a source, and its only card writes always carry the fail-on-conflict
-//! flag (`bus.rs`). Reads and views have a time limit; writes wait long (`Config::write_timeout`).
+//! [`start`] runs a worker thread that talks to EDS and sends [`Event`]s over a channel. Without the
+//! `write` feature that is all there is: nothing in the build can change an address book.
+//!
+//! With `write`, writes are requested with `Handle::save`, `Handle::delete` and friends; each returns a
+//! receiver for its outcome. The crate never writes a source, and its only card writes always carry the
+//! fail-on-conflict flag (`bus.rs`). Reads and views have a time limit; writes wait long
+//! (`Config::write_timeout`).
 //!
 //! Order of events:
 //! - [`Event::Available`] comes before any book event on every connection.
@@ -15,32 +18,35 @@
 
 #![cfg_attr(not(test), warn(clippy::print_stderr, clippy::print_stdout))]
 
-mod accounts;
 mod bus;
 mod event;
 mod log;
 mod mirror;
 mod photo;
 mod source;
+#[cfg(feature = "write")]
 mod steps;
 mod vcard;
 mod worker;
+#[cfg(feature = "write")]
 mod writer;
 
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-pub use accounts::{online_accounts_installed, open_online_accounts};
-pub use eds_calendar::accounts_install_command;
 pub use event::{Book, CardBatch, Event, Status, Unavailable};
 pub use log::{LogSink, clock, discard};
 pub use photo::{PhotoError, PhotoRoots, read_photo, read_photo_in};
+#[cfg(feature = "write")]
 pub use steps::{
     Action, DeleteJob, DeleteOutcome, Input, Matcher, RefreshWatch, Refreshed, SaveJob,
     SaveOutcome, etag_of, is_clean, is_permission_denied, is_put_refusal, is_refusal_code,
     is_rejected, is_transient, is_unreachable, same_card, without_etag,
 };
-pub use vcard::{card_uid, with_bookkeeping};
+pub use vcard::card_uid;
+#[cfg(feature = "write")]
+pub use vcard::with_bookkeeping;
+#[cfg(feature = "write")]
 pub use writer::{Replaced, TakeBack, TakenBack, Tally};
 
 pub use async_channel::Receiver;
@@ -86,6 +92,7 @@ impl Default for Config {
 pub(crate) enum Command {
     Refresh,
     Retry,
+    #[cfg(feature = "write")]
     Write(writer::WriteReq),
 }
 
@@ -123,6 +130,7 @@ pub fn start(config: Config) -> Handle {
 }
 
 /// A card to save: a new one (`original` is None) or a changed one.
+#[cfg(feature = "write")]
 pub struct Save {
     pub book: String,
     /// The card as it was when editing began, exactly as EDS delivered it.
@@ -133,6 +141,7 @@ pub struct Save {
     pub matcher: Matcher,
 }
 
+#[cfg(feature = "write")]
 impl Handle {
     fn save_with(&self, s: Save, verify: bool) -> Receiver<SaveOutcome> {
         let (reply, rx) = writer::Reply::new();
@@ -224,7 +233,9 @@ impl Handle {
             }));
         rx
     }
+}
 
+impl Handle {
     /// The events, oldest first. Works from async code (`recv().await`) and blocking code
     /// (`recv_blocking()`, `try_recv()`).
     pub fn events(&self) -> &Receiver<Event> {

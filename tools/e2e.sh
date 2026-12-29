@@ -75,7 +75,7 @@ esac
 
 # ---- 5. a contact changing while shown
 before=$(grep -c ' touched ' "$LOG" || true)
-(cd "$GUI_REPO" && "$GUI_REPO/tools/test-eds.sh" ctl "$RIG" exec python3 -I tools/rig-cards.py modify system-address-book rig-local-00003 \
+(cd "$GUI_REPO" && "$GUI_REPO/tools/test-eds.sh" ctl "$RIG" exec python3 -I vendor/eds-contacts/rig/rig-cards.py modify system-address-book rig-local-00003 \
     "dara.valewood3@example.test" "changed.dara@example.test") > /dev/null 2>&1 || fail "could not change the card"
 for _ in $(seq 100); do
     grep ' touched ' "$LOG" | tail -n +"$((before + 1))" | grep -q 'selected=true' && break
@@ -138,7 +138,7 @@ ok "test mode refuses folders that are not scratch"
 
 # ---- 12. the card scrolls with the keyboard, and a book that cannot open is named
 rig_start --local 3 --dav 0 --ro 0
-"$GUI_REPO/tools/test-eds.sh" ctl "$RIG" exec python3 -I "$GUI_REPO/tools/rig-cards.py" showcase > /dev/null
+"$GUI_REPO/tools/test-eds.sh" ctl "$RIG" exec python3 -I "$GUI_REPO/vendor/eds-contacts/rig/rig-cards.py" showcase > /dev/null
 printf '[Data Source]\nDisplayName=Broken book\nEnabled=true\n\n[Address Book]\nBackendName=no-such-backend\n' \
     > "$RIG/config/evolution/sources/rig-broken.source"
 LOG=$WORK/app4.log

@@ -1,5 +1,5 @@
 //! Write tests for the hard cases: other cards' refusals, temporary server answers, cards created from text
-//! with an ETag, slow servers, crashes and a closed book. Private EDS rigs (tools/test-eds.sh), one per test.
+//! with an ETag, slow servers, crashes and a closed book. Private EDS rigs (rig/test-eds.sh), one per test.
 #![allow(dead_code)]
 
 use std::collections::{BTreeMap, HashMap};
@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use async_io::Timer;
-use eds::{
+use eds_contacts::{
     Book, Config, DeleteOutcome, Event, Handle, PhotoRoots, Save, SaveOutcome, Status, Unavailable,
 };
 use futures_lite::future;

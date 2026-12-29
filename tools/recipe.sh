@@ -44,9 +44,9 @@ while read -r cmd rest; do
         shot) sleep 0.5; shot "$SHOT_DIR/$rest.png" ;;
         theme) d=$RIG/config/cosmic/com.system76.CosmicTheme.Mode/v1; mkdir -p "$d"; [ "$rest" = dark ] && echo -n true > "$d/is_dark" || echo -n false > "$d/is_dark" ;;
         click) click $rest ;;
-        showcase) "$GUI_REPO/tools/test-eds.sh" ctl "$RIG" exec python3 -I "$GUI_REPO/tools/rig-cards.py" showcase > /dev/null 2>&1; sleep 1 ;;
+        showcase) "$GUI_REPO/tools/test-eds.sh" ctl "$RIG" exec python3 -I "$GUI_REPO/vendor/eds-contacts/rig/rig-cards.py" showcase > /dev/null 2>&1; sleep 1 ;;
         rich) # a card with an address, a link, a birthday, a date and a related person
-            (cd "$GUI_REPO" && ./tools/test-eds.sh ctl "$RIG" exec python3 -I tools/rig-cards.py modify system-address-book "$rest" "END:VCARD" $'ADR;TYPE=HOME:;;1 Main Street;Springfield;IL;62701;USA\r\nURL;TYPE=WORK:https://example.test\r\nBDAY:1980-04-02\r\nX-ABDATE;TYPE=PREF:2010-06-05\r\nX-ABLabel:Moved\r\nTITLE:Engineer\r\nNICKNAME:Dee\r\nEND:VCARD') > /dev/null 2>&1; sleep 1 ;;
+            (cd "$GUI_REPO" && ./tools/test-eds.sh ctl "$RIG" exec python3 -I vendor/eds-contacts/rig/rig-cards.py modify system-address-book "$rest" "END:VCARD" $'ADR;TYPE=HOME:;;1 Main Street;Springfield;IL;62701;USA\r\nURL;TYPE=WORK:https://example.test\r\nBDAY:1980-04-02\r\nX-ABDATE;TYPE=PREF:2010-06-05\r\nX-ABLabel:Moved\r\nTITLE:Engineer\r\nNICKNAME:Dee\r\nEND:VCARD') > /dev/null 2>&1; sleep 1 ;;
         kill) kill "$APP_PID" 2> /dev/null; wait "$APP_PID" 2> /dev/null || true ;;
         '#'*|'') ;;
         *) gdie "unknown step $cmd" ;;

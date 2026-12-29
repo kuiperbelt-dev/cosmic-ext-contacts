@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Made-up contacts for the private test EDS (tools/test-eds.sh).
+"""Made-up contacts for the private test EDS (rig/test-eds.sh).
 
   rig-cards.py dav DIR COUNT PREFIX   write COUNT .vcf files into a Radicale collection folder
   rig-cards.py dump BOOKUID           print every card of a book, sorted by UID (what EDS holds)

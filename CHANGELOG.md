@@ -2,6 +2,9 @@
 
 ## 0.2.4 (not released yet)
 
+- Buttons and spacing follow the density set in COSMIC.
+- The search and back buttons at the top are shown whole.
+- The name fields of the edit form keep their full height.
 - Sign in, Change picture and Remove picture are buttons.
 
 ## 0.2.3 (2026-12-28)

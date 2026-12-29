@@ -1,7 +1,7 @@
 //! The window's state logic with hand-written contacts. No widgets, no EDS.
 
 use contacts_core::ContactId;
-use cosmic_ext_contacts::list::{Line, ROW_H};
+use cosmic_ext_contacts::list::{Line, row_h};
 use cosmic_ext_contacts::settings::{Config, SortBy};
 use cosmic_ext_contacts::state::{ListView, Nav, Service, State};
 use eds::{Book, CardBatch, Event, Status, Unavailable};
@@ -144,7 +144,7 @@ fn a_contact_arriving_above_the_view_keeps_the_rows_on_screen_in_place() {
     let before_inside = before.inside;
     let out = s.apply_events([cards("p", vec![card("new", "Aaa", "Aaaa", "")])]);
     // "Aaa Aaaa" sorts before every "Mmm": one heading and one row, 32 + 56 px, land above the view.
-    assert_eq!(out.scroll, Some(5000.0 + 32.0 + ROW_H));
+    assert_eq!(out.scroll, Some(5000.0 + 32.0 + row_h()));
     let after = s.lines().anchor(s.offset, s.view_h).unwrap();
     assert_eq!(after.line, before.line);
     assert_eq!(after.inside, before_inside);

@@ -234,9 +234,22 @@ pub fn panel<'a, M: 'static>(
     width: Length,
     over: bool,
 ) -> Element<'a, M> {
+    panel_under(None, rows, foot, width, over)
+}
+
+/// A [`panel`] with `head` above the rows, which stays when they scroll.
+pub fn panel_under<'a, M: 'static>(
+    head: Option<Element<'a, M>>,
+    rows: Vec<Element<'a, M>>,
+    foot: Option<Element<'a, M>>,
+    width: Length,
+    over: bool,
+) -> Element<'a, M> {
     let sp = theme::spacing();
     let rows = container(column::with_children(rows).spacing(sp.space_xxs)).padding(sp.space_xxs);
-    let body = column::with_capacity(2)
+    let head = head.map(|h| container(h).padding([sp.space_xxs, sp.space_xxs, 0, sp.space_xxs]));
+    let body = column::with_capacity(3)
+        .push_maybe(head)
         .push(
             widget::scrollable(rows)
                 .class(theme::iced::Scrollable::Minimal)

@@ -1,5 +1,9 @@
 # Contacts changelog
 
+## 0.2.4 (not released yet)
+
+- Sign in, Change picture and Remove picture are buttons.
+
 ## 0.2.3 (2026-12-28)
 
 - **+ New** is at the top of the list now.

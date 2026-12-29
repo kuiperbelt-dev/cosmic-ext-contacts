@@ -490,7 +490,7 @@ fn sidebar(app: &App, width: f32, over: bool) -> Element<'_, Message> {
         rows.push(with_book_menu(app, row.into()));
         if st.sign_in_link(&b.book.uid) {
             rows.push(
-                container(button::link(fl!("sign-in")).on_press(Message::OpenAccounts))
+                container(button::standard(fl!("sign-in")).on_press(Message::OpenAccounts))
                     .padding([0, sp.space_s, 0, sp.space_s + 16 + sp.space_xxs])
                     .into(),
             );

@@ -475,7 +475,7 @@ impl Env {
             CardWrite::Remove(_) | CardWrite::RemoveAll(_) => "remove",
         };
         let t = Instant::now();
-        let r = write_call(&conn, &link.name, &link.path, w, self.cfg.write_timeout).await;
+        let r = write_call(&conn, &link, w, self.cfg.write_timeout, &self.log).await;
         let code = r.as_ref().err().map(Failure::code);
         let line = format!(
             "{kind} call ms={} code={}",

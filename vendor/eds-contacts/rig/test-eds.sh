@@ -530,12 +530,13 @@ cmd_test() {
     [ -f "$REPO/Cargo.toml" ] || die "the crate's tests run in cosmic-ext-eds, where it is kept"
     check_tools
     cd "$REPO"
+    export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$REPO/target}"
     # cargo and the rigs it starts keep the real HOME; every rig makes its own scratch folder.
     # The read tests measure timing and run one at a time; the write tests each have their own EDS
     # and run side by side.
-    cargo test -p eds-contacts --features rig --test rig "$@" -- --test-threads=1
-    cargo test -p eds-contacts --features rig --test write_rig "$@" -- --test-threads="${WRITE_TEST_THREADS:-6}"
-    cargo test -p eds-contacts --features rig --test write_review "$@" -- --test-threads="${WRITE_TEST_THREADS:-6}"
+    cargo test --manifest-path eds-contacts/Cargo.toml --features rig --test rig "$@" -- --test-threads=1
+    cargo test --manifest-path eds-contacts/Cargo.toml --features rig --test write_rig "$@" -- --test-threads="${WRITE_TEST_THREADS:-6}"
+    cargo test --manifest-path eds-contacts/Cargo.toml --features rig --test write_review "$@" -- --test-threads="${WRITE_TEST_THREADS:-6}"
 }
 
 case "${1:-}" in

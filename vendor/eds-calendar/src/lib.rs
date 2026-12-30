@@ -23,6 +23,7 @@
 mod accounts;
 pub mod alarm;
 pub mod alerts;
+pub mod attach;
 pub mod cache;
 mod check;
 mod client;

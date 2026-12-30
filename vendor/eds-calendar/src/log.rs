@@ -98,6 +98,15 @@ pub(crate) fn note(kind: &'static str, msg: &str) {
     });
 }
 
+/// The same as a warning.
+pub(crate) fn warn(kind: &'static str, msg: &str) {
+    OF_THREAD.with_borrow(|log| {
+        if let Some(log) = log {
+            log.warning(kind, msg);
+        }
+    });
+}
+
 /// A sink that drops every line.
 pub fn discard() -> LogSink {
     Arc::new(|_, _, _| {})

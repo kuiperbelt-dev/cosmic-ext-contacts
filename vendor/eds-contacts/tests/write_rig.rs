@@ -328,3 +328,33 @@ fn a_deleted_card_with_a_picture_comes_back_only_when_the_picture_is_inline() {
     assert!(card.contains(&format!("UID:{uid}")), "{card}");
     assert!(card.contains("PHOTO;VALUE=uri:file:"), "{card}");
 }
+
+#[test]
+fn a_picture_that_links_to_a_file_here_is_not_sent_and_a_real_one_stays() {
+    let mut f = Fixture::new();
+    let secret = f.rig.dir.join("tmp/secret.txt");
+    std::fs::write(&secret, "MADE-UP-SECRET\n").unwrap();
+    let theirs = card("theirs", "Bryn Theirs").replace(
+        "END:VCARD",
+        &format!("PHOTO;VALUE=uri:file://{}\r\nEND:VCARD", secret.display()),
+    );
+    f.put_on_server("theirs", &theirs);
+    let real = with_inline_picture(&card("real", "Ann Real").replace("END:", "PHOTO:\r\nEND:"));
+    f.put_on_server("real", &real);
+    assert!(recv(&f.s.handle.refresh_book(DAV), 120).clean);
+    f.s.wait("both cards", 30, |m| m.count(DAV) == 14);
+    let changed = |uid: &str| {
+        let orig = f.card(DAV, uid);
+        saved_card(f.save(DAV, Some(&orig), &with_note(&orig, "changed")));
+        let on_server = f.rig.server_card("book", uid).unwrap();
+        assert!(on_server.contains("NOTE:changed"), "{on_server}");
+        on_server.replace("\r\n ", "").replace("\n ", "")
+    };
+    let theirs = changed("theirs");
+    assert!(!theirs.contains("PHOTO"), "{theirs}");
+    let real = changed("real");
+    assert!(
+        real.contains("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ"),
+        "{real}"
+    );
+}

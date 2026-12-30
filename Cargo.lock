@@ -976,7 +976,7 @@ dependencies = [
 
 [[package]]
 name = "cosmic-ext-contacts"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "account-bar",
  "async-channel",

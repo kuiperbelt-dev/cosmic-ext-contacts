@@ -1,6 +1,6 @@
 # Contacts changelog
 
-## 0.2.4 (not released yet)
+## 0.2.4 (2026-12-30)
 
 - Buttons and spacing follow the density set in COSMIC.
 - The search and back buttons at the top are shown whole.

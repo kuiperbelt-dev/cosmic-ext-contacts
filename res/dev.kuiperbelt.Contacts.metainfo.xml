@@ -72,6 +72,16 @@
   </provides>
 
   <releases>
+    <release version="0.2.4" date="2026-12-30">
+      <description>
+        <ul>
+          <li>Buttons and spacing follow the density set in COSMIC</li>
+          <li>The search and back buttons at the top are shown whole</li>
+          <li>The name fields of the edit form keep their full height</li>
+          <li>Sign in, Change picture and Remove picture are buttons</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.3" date="2026-12-28">
       <description>
         <ul>

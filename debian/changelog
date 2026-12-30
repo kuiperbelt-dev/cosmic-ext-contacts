@@ -1,3 +1,12 @@
+cosmic-ext-contacts (0.2.4) unstable; urgency=medium
+
+  * Buttons and spacing follow the density set in COSMIC.
+  * The search and back buttons at the top are shown whole.
+  * The name fields of the edit form keep their full height.
+  * Sign in, Change picture and Remove picture are buttons.
+
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Wed, 30 Dec 2026 18:26:20 -0500
+
 cosmic-ext-contacts (0.2.3) unstable; urgency=medium
 
   * + New is at the top of the list now.

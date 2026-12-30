@@ -1,6 +1,7 @@
 //! Ending the program. A delete that still waits when the window closes is finished by a second process without a
 //! window, started here: the window and its D-Bus name go at once, so the app can be started again meanwhile.
 
+use cosmic_ext_log::{debug, error};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -118,7 +119,11 @@ pub fn finish_deletes() -> i32 {
     let deletes = match decode(io::stdin().lock()) {
         Ok(d) => d,
         Err(e) => {
-            say!("{} deletes not read: {:?}", eds::clock(), e.kind());
+            error!(
+                "delete-failed",
+                "The deletes to finish could not be read: {:?}",
+                e.kind()
+            );
             return 1;
         }
     };
@@ -128,14 +133,14 @@ pub fn finish_deletes() -> i32 {
     // A call to a server that does not answer has no short limit of its own.
     std::thread::spawn(|| {
         std::thread::sleep(FINISH_WAIT);
-        say!(
-            "{} edit: deletes given up after the window closed",
-            eds::clock()
+        error!(
+            "delete-failed",
+            "Deletes were given up after the window closed"
         );
         std::process::exit(1);
     });
     let eds = eds::start(eds::Config {
-        log: std::sync::Arc::new(|l| say!("{l}")),
+        log: std::sync::Arc::new(crate::app::book_line),
         ..eds::Config::default()
     });
     let one = |d: &Delete| loop {
@@ -155,11 +160,18 @@ pub fn finish_deletes() -> i32 {
             .filter(|gone| *gone)
             .count()
     });
-    say!(
-        "{} edit: deletes finished after the window closed: {done} of {}",
-        eds::clock(),
-        deletes.len()
-    );
+    if done == deletes.len() {
+        debug!(
+            "deleted",
+            "deletes finished after the window closed: {done}"
+        );
+    } else {
+        error!(
+            "delete-failed",
+            "Deletes finished after the window closed: {done} of {}",
+            deletes.len()
+        );
+    }
     i32::from(done != deletes.len())
 }
 

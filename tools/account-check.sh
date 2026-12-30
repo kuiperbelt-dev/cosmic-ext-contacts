@@ -43,11 +43,11 @@ for theme in dark light; do
     : > "$WORK/fake.log"
     app_start "$WORK/app.log" --
     check "the window loads its contacts ($theme)" wait_for "$WORK/app.log" "list ready" 30
-    check "the account works ($theme)" logged_n "accounts: 1, 0 not working" 1
+    check "the account works ($theme)" logged_n "0 of 1 accounts cannot be updated" 1
     sleep 1.5
     shotas "account-fine-$theme"
     attention true
-    check "the sign-out is noticed while running ($theme)" logged_n "accounts: 1, 1 not working" 1
+    check "the sign-out is noticed while running ($theme)" logged_n "1 of 1 accounts cannot be updated" 1
     sleep 1.5
     shotas "account-signed-out-$theme"
     click ${SIGNIN_X:-952} ${SIGNIN_Y:-97}
@@ -63,7 +63,7 @@ for theme in dark light; do
     click ${LINK_X:-74} ${LINK_Y:-185}
     check "with the bar closed, Sign in… under the account's book opens Online Accounts ($theme)" opened 2
     attention false
-    check "signing in again is noticed ($theme)" logged_n "an account works again" 1
+    check "signing in again is noticed ($theme)" logged_n "account works again:" 1
     sleep 2
     shotas "account-back-$theme"
     check "the window stays up ($theme)" app_alive

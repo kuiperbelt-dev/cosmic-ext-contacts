@@ -1,6 +1,10 @@
 //! How many panes fit: the three width layouts of the window. And where the card's rows sit: the card and its
 //! edit form share one row grid, so a field keeps its place when Edit is pressed.
 
+use cosmic::theme;
+
+use crate::app::CARD_PHOTO;
+
 /// Width from which the sidebar, list and card sit side by side.
 pub const WIDE_MIN: f32 = 960.0;
 /// Width from which the list and card sit side by side.
@@ -53,24 +57,71 @@ pub fn saved_width(saved: u32, default: f32) -> f32 {
 
 // ---- the tile grid shared by the card and the edit form
 
-/// The space above and below the content of a tile, and at its sides.
-pub const TILE_PAD_V: f32 = 8.0;
+/// The space at the sides of a tile.
 pub const TILE_PAD_H: f32 = 14.0;
-/// The height of the small label at the top of a tile: a caption on the card, the label menu in the form.
-pub const LABEL_H: f32 = 22.0;
-/// The height of one line of a value: an input, a menu button or a line of text.
-pub const VALUE_H: f32 = 40.0;
-/// The space between the lines of one value (the inputs of an address).
-pub const LINE_GAP: f32 = 4.0;
-/// The space between two tiles.
-pub const TILE_GAP: f32 = 8.0;
-/// The width of one cell at the right edge of a tile (copy, action, star, remove).
-pub const CELL_W: f32 = 36.0;
 /// The height of the notes box.
 pub const NOTES_H: f32 = 120.0;
-/// The height of the header: the picture, then the name (card) or the name inputs (form). The form's is the
-/// taller, so the card centers its name and buttons in the room left under the picture.
-pub const HEADER_H: f32 = 272.0;
+
+/// The space under the content of a tile. Above it there is none: the label's row carries its own, and draws
+/// its text this far below the middle of the row, where a caption of a tile stands.
+pub fn tile_pad_v() -> f32 {
+    f32::from(theme::spacing().space_xxs.saturating_sub(2).max(4))
+}
+
+/// The height of the small label at the top of a tile, a caption on the card and a menu button in the form.
+pub fn label_h() -> f32 {
+    f32::from(theme::spacing().space_l)
+}
+
+/// The height of one line of a value: an input, a menu button or a line of text.
+pub fn value_h() -> f32 {
+    24.0 + 2.0 * f32::from(theme::spacing().space_xxs)
+}
+
+/// The space above a text value, which puts it level with the text of an input.
+pub fn text_top() -> f32 {
+    f32::from(theme::spacing().space_xxs) - 1.0
+}
+
+/// The space between the lines of one value (the inputs of an address).
+pub fn line_gap() -> f32 {
+    f32::from(theme::spacing().space_xxxs)
+}
+
+/// The space between two tiles.
+pub fn tile_gap() -> f32 {
+    f32::from(theme::spacing().space_xxs)
+}
+
+/// The width of one cell at the right edge of a tile (copy, action, star, remove).
+pub fn cell_w() -> f32 {
+    f32::from(theme::spacing().space_l) + 4.0
+}
+
+/// The height of a name input of the header.
+fn name_h() -> f32 {
+    19.0 + 2.0 * f32::from(theme::spacing().space_xxs)
+}
+
+/// The height of a radio button with its label: at least as tall as a text button.
+pub fn radio_h() -> f32 {
+    let sp = theme::spacing();
+    f32::from(sp.space_l).max(21.0 + 2.0 * f32::from(sp.space_xxs))
+}
+
+/// The height of the header: the picture, then the name (card) or the picture's buttons and three rows of name
+/// inputs (form). The form's is the taller, so the card centers its name and buttons in the room left under the
+/// picture.
+pub fn header_h() -> f32 {
+    let sp = theme::spacing();
+    CARD_PHOTO
+        + f32::from(sp.space_xxs)
+        + f32::from(sp.space_l)
+        + f32::from(sp.space_xs)
+        + 2.0 * name_h()
+        + radio_h()
+        + 2.0 * f32::from(sp.space_xxs)
+}
 /// The widest the name inputs of the header grow.
 pub const NAME_INPUTS_W: f32 = 420.0;
 
@@ -97,17 +148,17 @@ pub fn lines(slot: Slot) -> usize {
 /// The height of what a tile holds: its label and its value.
 pub fn content_height(slot: Slot) -> f32 {
     match slot {
-        Slot::Notes => LABEL_H + NOTES_H,
+        Slot::Notes => label_h() + NOTES_H,
         _ => {
             let n = lines(slot) as f32;
-            LABEL_H + n * VALUE_H + (n - 1.0) * LINE_GAP
+            label_h() + n * value_h() + (n - 1.0) * line_gap()
         }
     }
 }
 
 /// The height of a tile: the same on the card and in the form.
 pub fn tile_height(slot: Slot) -> f32 {
-    content_height(slot) + 2.0 * TILE_PAD_V
+    content_height(slot) + tile_pad_v()
 }
 
 /// The y of the top of each tile below `start`, with the gap between tiles.
@@ -117,7 +168,7 @@ pub fn tops(slots: &[Slot], start: f32) -> Vec<f32> {
         .iter()
         .map(|s| {
             let top = y;
-            y += tile_height(*s) + TILE_GAP;
+            y += tile_height(*s) + tile_gap();
             top
         })
         .collect()
@@ -146,7 +197,7 @@ impl Layout {
 }
 
 /// Width of the letter strip at the right edge of the list.
-pub const STRIP_W: f32 = 20.0;
+pub const STRIP_W: f32 = 24.0;
 /// Height of the line between two rows; it is part of the row's height.
 pub const SEPARATOR_H: f32 = 1.0;
 

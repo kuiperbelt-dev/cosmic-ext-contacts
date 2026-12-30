@@ -44,22 +44,3 @@ pub mod view;
 /// id into an object path by replacing dots with slashes and does not replace hyphens, which a path may not hold,
 /// so the id has none.
 pub const APP_ID: &str = "dev.kuiperbelt.Contacts";
-
-/// UTC time of day with milliseconds, for log lines.
-pub use eds::clock;
-
-/// The log line for a panic: time, file and line. The message is left out because it can quote contact text.
-pub fn panic_line(location: Option<(&str, u32)>) -> String {
-    match location {
-        Some((file, line)) => format!("{} panic at {file}:{line}", clock()),
-        None => format!("{} panic at an unknown place", clock()),
-    }
-}
-
-/// Replaces the default panic output, which prints the message.
-pub fn install_panic_hook() {
-    std::panic::set_hook(Box::new(|info| {
-        let at = info.location().map(|l| (l.file(), l.line()));
-        say!("{}", panic_line(at));
-    }));
-}

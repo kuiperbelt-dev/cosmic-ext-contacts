@@ -19,9 +19,9 @@ use crate::edit_host::Next;
 use crate::fl;
 use crate::form_row::{caption, field, notes_text, top_text};
 use crate::layout::{
-    self, DIVIDER_W, Divider, Layout, Pane, SEPARATOR_H, STRIP_W, Slot, StripSlot, TILE_GAP, Zone,
+    self, DIVIDER_W, Divider, Layout, Pane, SEPARATOR_H, STRIP_W, Slot, StripSlot, Zone,
 };
-use crate::list::{HEAD_H, Line, ROW_H};
+use crate::list::{Line, head_h, row_h};
 use crate::names::{self, Subtitle};
 use crate::settings::NameOrder;
 use crate::state::{ListView, Nav};
@@ -68,6 +68,8 @@ pub fn header_start(app: &App) -> Vec<Element<'_, Message>> {
     if st.layout == Layout::Narrow && st.pane == Pane::Card {
         v.push(
             button::icon(icon::from_name("go-previous-symbolic"))
+                // The header is 32 px high inside at every density: more padding than 8 cuts the icon.
+                .padding(theme::spacing().space_xxs.min(8))
                 .on_press(Message::Back)
                 .tooltip(fl!("back"))
                 .into(),
@@ -490,7 +492,7 @@ fn sidebar(app: &App, width: f32, over: bool) -> Element<'_, Message> {
         rows.push(with_book_menu(app, row.into()));
         if st.sign_in_link(&b.book.uid) {
             rows.push(
-                container(button::link(fl!("sign-in")).on_press(Message::OpenAccounts))
+                container(button::standard(fl!("sign-in")).on_press(Message::OpenAccounts))
                     .padding([0, sp.space_s, 0, sp.space_s + 16 + sp.space_xxs])
                     .into(),
             );
@@ -822,7 +824,7 @@ fn heading<'a>(h: Heading) -> Element<'a, Message> {
     let sp = theme::spacing();
     container(text::caption_heading(h.0.to_string()).class(theme::Text::Custom(muted)))
         .padding([0, sp.space_xs, 0, sp.space_xs])
-        .height(Length::Fixed(HEAD_H))
+        .height(Length::Fixed(head_h()))
         .align_y(Alignment::End)
         .width(Length::Fill)
         .into()
@@ -987,7 +989,7 @@ fn contact_row<'a>(app: &'a App, id: &ContactId, separator: bool) -> Element<'a,
     let st = &app.state;
     let sp = theme::spacing();
     let Some(e) = st.directory().get(id) else {
-        return widget::space::vertical().height(ROW_H).into();
+        return widget::space::vertical().height(row_h()).into();
     };
     let c = e.contact();
     let name = names::display_name(c, st.config.name_order);
@@ -1046,7 +1048,7 @@ fn contact_row<'a>(app: &'a App, id: &ContactId, separator: bool) -> Element<'a,
     let button = button::custom(container(body).height(Length::Fill).center_y(Length::Fill))
         .padding([0, sp.space_xs])
         .width(Length::Fill)
-        .height(Length::Fixed(ROW_H - SEPARATOR_H))
+        .height(Length::Fixed(row_h() - SEPARATOR_H))
         .class(row_button(selected))
         .selected(selected)
         .on_press(Message::Select(id.clone()));
@@ -1104,7 +1106,7 @@ fn card_pane(app: &App) -> Element<'_, Message> {
     };
     let id = st.selected().cloned().expect("a card has a selection");
     let mut col = column::with_capacity(12)
-        .spacing(TILE_GAP)
+        .spacing(crate::layout::tile_gap())
         .width(Length::Fill)
         .max_width(620);
 
@@ -1189,7 +1191,7 @@ fn card_pane(app: &App) -> Element<'_, Message> {
         });
     }
     // The name and the round buttons are centered in the room under the picture that the form's name inputs take.
-    let room = crate::layout::HEADER_H - CARD_PHOTO - sp.space_xs as f32;
+    let room = crate::layout::header_h() - CARD_PHOTO - sp.space_xs as f32;
     col = col.push(crate::form_row::header(
         photo,
         container(
@@ -1243,6 +1245,7 @@ fn card_pane(app: &App) -> Element<'_, Message> {
             };
             let b: Element<'_, Message> = match press {
                 Some(press) => button::custom(r)
+                    .padding([sp.space_xxs.max(sp.space_l.saturating_sub(20) / 2), 0])
                     .class(theme::Button::Text)
                     .on_press(press)
                     .into(),
@@ -1262,7 +1265,7 @@ fn card_pane(app: &App) -> Element<'_, Message> {
         r = r.push(text::caption(fl!("saved-in", book = book.clone())));
         col = col.push(r);
     }
-    let body = account_bar::slots::under([draft], TILE_GAP, col).max_width(620);
+    let body = account_bar::slots::under([draft], crate::layout::tile_gap(), col).max_width(620);
     crate::form_row::pane(None, buttons, body.into(), app.card_scroll_id.clone())
 }
 
@@ -1301,6 +1304,11 @@ pub(crate) fn label_of(f: &Field) -> String {
     }
 }
 
+/// The padding around the icon of a round button, which makes it a little larger than a text button is tall.
+fn round_pad() -> u16 {
+    (theme::spacing().space_l / 2).saturating_sub(6)
+}
+
 /// A round button that lists the values to choose from.
 fn asking_button<'a>(
     app: &App,
@@ -1313,7 +1321,7 @@ fn asking_button<'a>(
     let id = crate::edit_app::MenuId::Action(kind);
     let open = app.ed.menu == Some(id);
     let toggle = button::icon(action_icon(icon_name))
-        .padding(10)
+        .padding(round_pad())
         .class(theme::Button::Standard)
         .tooltip(label)
         .on_press(Message::Edit(EditMsg::Menu((!open).then_some(id))));
@@ -1362,7 +1370,7 @@ fn round_button<'a>(
     launch: crate::actions::Launch,
 ) -> Element<'a, Message> {
     button::icon(action_icon(icon_name))
-        .padding(10)
+        .padding(round_pad())
         .class(theme::Button::Standard)
         .tooltip(label)
         .on_press(Message::Launch(launch))
@@ -1387,13 +1395,22 @@ fn field_row<'a>(app: &App, i: usize, f: &Field) -> Element<'a, Message> {
     let text_of = |s: String| text::body(s).wrapping(Wrapping::WordOrGlyph);
     let value: Element<'a, Message> = match &f.click {
         Some(l) if !matches!(l, crate::actions::Launch::Copy(_)) || f.kind != FieldKind::Date => {
+            // The button is at least as tall as a text button, its text level with the other values.
+            let top = crate::layout::text_top();
+            let line = 21.0;
+            let height = f32::from(theme::spacing().space_l);
             button::custom(text_of(f.text.clone()))
-                .padding(0)
+                .padding(cosmic::iced::Padding {
+                    top,
+                    bottom: (height - line - top).max(top),
+                    left: 0.0,
+                    right: 0.0,
+                })
                 .class(theme::Button::Link)
                 .on_press(Message::Launch(l.clone()))
                 .into()
         }
-        _ => text_of(f.text.clone()).into(),
+        _ => top_text(text_of(f.text.clone())),
     };
     let shown = app.hovered() == Some(i);
     let copy = f.copyable.then(|| -> Element<'a, Message> {
@@ -1406,16 +1423,10 @@ fn field_row<'a>(app: &App, i: usize, f: &Field) -> Element<'a, Message> {
     let action = action_of(f)
         .zip(f.click.clone())
         .map(|((name, label), l)| round_button(name, label, l));
-    mouse_area(field(
-        f.slot,
-        caption(label_of(f)),
-        top_text(value),
-        copy,
-        action,
-    ))
-    .on_enter(Message::Hover(Some(i)))
-    .on_exit(Message::Hover(None))
-    .into()
+    mouse_area(field(f.slot, caption(label_of(f)), value, copy, action))
+        .on_enter(Message::Hover(Some(i)))
+        .on_exit(Message::Hover(None))
+        .into()
 }
 
 /// The copy button shows while its row is hovered or the button has keyboard focus.

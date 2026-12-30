@@ -65,18 +65,10 @@ pub fn editor<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
         .push(pic)
         .push(
             row::with_capacity(2)
-                .spacing(sp.space_m)
-                .push(
-                    button::text(label)
-                        .on_press(msg(Msg::Choose))
-                        .height(Length::Fixed(24.0))
-                        .class(theme::Button::Link),
-                )
+                .spacing(sp.space_xs)
+                .push(button::standard(label).on_press(msg(Msg::Choose)))
                 .push_maybe(has.then(|| {
-                    button::text(fl!("edit-photo-remove"))
-                        .on_press(msg(Msg::Remove))
-                        .height(Length::Fixed(24.0))
-                        .class(theme::Button::Link)
+                    button::standard(fl!("edit-photo-remove")).on_press(msg(Msg::Remove))
                 })),
         )
         .into()

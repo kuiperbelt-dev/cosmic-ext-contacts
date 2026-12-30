@@ -7,10 +7,7 @@ use cosmic::widget::{self, container, row, text};
 use cosmic::{Element, theme};
 
 use crate::app::Message;
-use crate::layout::{self, LABEL_H, Slot};
-
-/// The space above a line of text so that it sits at the middle of the first input line of its field.
-const TEXT_TOP: f32 = 7.0;
+use crate::layout::{self, Slot};
 
 /// The side of a radio mark, and of the dot inside a chosen one.
 const MARK: f32 = 16.0;
@@ -55,9 +52,10 @@ pub fn radio<'a>(label: String, chosen: bool, on: Message) -> Element<'a, Messag
             .spacing(sp.space_xs)
             .align_y(Alignment::Center)
             .push(mark)
-            .push(text::body(label)),
+            .push(text::body(label))
+            .height(Length::Fixed(layout::radio_h())),
     )
-    .padding([sp.space_xxs, sp.space_xs])
+    .padding([0, sp.space_xs])
     .class(crate::view::list_item())
     .on_press(on)
     .into()
@@ -66,7 +64,8 @@ pub fn radio<'a>(label: String, chosen: bool, on: Message) -> Element<'a, Messag
 /// The small label at the top of a tile.
 pub fn caption<'a>(label: String) -> Element<'a, Message> {
     container(text::caption(label))
-        .height(Length::Fixed(LABEL_H))
+        .padding(cosmic::iced::Padding::ZERO.top(layout::tile_pad_v()))
+        .height(Length::Fixed(layout::label_h()))
         .align_y(Alignment::Center)
         .into()
 }
@@ -74,20 +73,20 @@ pub fn caption<'a>(label: String) -> Element<'a, Message> {
 /// A text value on the card, at the height of the first line of an input.
 pub fn top_text<'a>(value: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     container(value)
-        .padding(cosmic::iced::Padding::ZERO.top(TEXT_TOP))
+        .padding(cosmic::iced::Padding::ZERO.top(layout::text_top()))
         .into()
 }
 
 /// The text of the notes, at the height of the first line of the notes box, whose padding is its own.
 pub fn notes_text<'a>(value: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     container(value)
-        .padding(cosmic::iced::Padding::ZERO.top(TEXT_TOP + 5.0))
+        .padding(cosmic::iced::Padding::ZERO.top(f32::from(theme::spacing().space_xs)))
         .into()
 }
 
 /// A cell at the right edge, as tall as the content of the tile, holding `b` at its middle.
 fn cell<'a>(b: Option<Element<'a, Message>>, slot: Slot) -> Element<'a, Message> {
-    let w = Length::Fixed(layout::CELL_W);
+    let w = Length::Fixed(layout::cell_w());
     let h = Length::Fixed(layout::content_height(slot));
     match b {
         Some(b) => container(b).center_x(w).center_y(h).into(),
@@ -131,7 +130,12 @@ pub fn field<'a>(
             .push(cell(first, slot))
             .push(cell(second, slot)),
     )
-    .padding([layout::TILE_PAD_V, layout::TILE_PAD_H])
+    .padding(cosmic::iced::Padding {
+        top: 0.0,
+        right: layout::TILE_PAD_H,
+        bottom: layout::tile_pad_v(),
+        left: layout::TILE_PAD_H,
+    })
     .width(Length::Fill)
     .class(theme::Container::custom(tile_style))
     .into()
@@ -153,7 +157,7 @@ pub fn header<'a>(
             .push(below),
     )
     .width(Length::Fill)
-    .height(Length::Fixed(layout::HEADER_H))
+    .height(Length::Fixed(layout::header_h()))
     .into()
 }
 

@@ -138,6 +138,7 @@ GIO_USE_VFS=local
 GVFS_DISABLE_FUSE=1
 NO_AT_BRIDGE=1
 LANG=C.UTF-8
+KUIPERBELT_LOG=stderr
 EOF
     # With network control, EDS asks the stand-in portal (rig-network.py) whether the network is up.
     [ -f "$d/net-state" ] && printf "GIO_USE_PORTALS=1\nGIO_USE_PROXY_RESOLVER=dummy\n"

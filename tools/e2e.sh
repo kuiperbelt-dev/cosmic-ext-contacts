@@ -130,7 +130,7 @@ kill "$APP_PID"; wait "$APP_PID" 2> /dev/null || true
 
 # ---- 11. test mode refuses a folder that is not scratch
 LOG=$WORK/app3.log
-if env -i PATH="$PATH" HOME="$HOME" CONTACTS_TEST_MODE=1 EDS_RIG_DIR=/tmp "$BIN" > "$LOG" 2>&1; then
+if env -i PATH="$PATH" HOME="$HOME" KUIPERBELT_LOG=stderr CONTACTS_TEST_MODE=1 EDS_RIG_DIR=/tmp "$BIN" > "$LOG" 2>&1; then
     fail "the app started with a home outside the scratch folder"
 fi
 grep -q "refusing to start" "$LOG" || fail "no refusal message"

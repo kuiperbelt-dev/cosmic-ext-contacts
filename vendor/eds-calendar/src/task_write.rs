@@ -166,7 +166,7 @@ impl Client {
             let mut now = whole(stored_components(list, uid)?.components);
             let behind = |text: &str| version_of(text).is_some_and(|v| replaced().has(&v));
             if now.as_deref().is_some_and(behind) {
-                note("a task is behind its server");
+                note("task-behind", "a task is behind its server");
                 // One that stays with it has it: someone put the task back.
                 if let Found::Other(other) = newer(list, uid, |t| !behind(t))? {
                     now = other;
@@ -185,7 +185,8 @@ impl Client {
                 if !e.0.ends_with(OUT_OF_SYNC) {
                     return Err(e);
                 }
-                note(&format!("the server has a newer task, {left} tries left"));
+                let line = format!("the server has a newer task, {left} tries left");
+                note("task-retry", &line);
                 let is_new = |t: &str| version_of(t) != version;
                 // EDS often has the newer one by now.
                 let held = whole(stored_components(list, uid)?.components);

@@ -35,7 +35,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 pub use event::{Book, CardBatch, Event, Status, Unavailable};
-pub use log::{LogSink, clock, discard};
+pub use log::{Level, LogSink, discard};
 pub use photo::{PhotoError, PhotoRoots, read_photo, read_photo_in};
 #[cfg(feature = "write")]
 pub use steps::{
@@ -55,7 +55,7 @@ pub use async_channel::Receiver;
 pub struct Config {
     /// The bus to use; None means the session bus named by the environment.
     pub bus_address: Option<String>,
-    /// Receives one timestamped line per call: counts, timings and error codes only.
+    /// Receives one line per call: counts, timings and error codes only.
     pub log: LogSink,
     /// The limit for each D-Bus call.
     pub call_timeout: Duration,

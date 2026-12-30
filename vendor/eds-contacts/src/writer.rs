@@ -291,11 +291,19 @@ impl Env {
                         },
                     )
                     .await;
-                self.log.line(&format!(
+                let line = format!(
                     "save finished outcome={} ms={}",
                     save_word(&out),
                     started.elapsed().as_millis()
-                ));
+                );
+                if matches!(
+                    out,
+                    SaveOutcome::NotSaved { .. } | SaveOutcome::RefusedByServer { .. }
+                ) {
+                    self.log.error("save-failed", &line);
+                } else {
+                    self.log.debug("saved", &line);
+                }
                 s.reply.send(out);
             }
             WriteReq::Delete {
@@ -317,20 +325,30 @@ impl Env {
                         },
                     )
                     .await;
-                self.log.line(&format!(
-                    "delete finished ok={} ms={}",
-                    matches!(out, DeleteOutcome::Deleted | DeleteOutcome::AlreadyGone),
+                let ok = matches!(out, DeleteOutcome::Deleted | DeleteOutcome::AlreadyGone);
+                let line = format!(
+                    "delete finished ok={ok} ms={}",
                     started.elapsed().as_millis()
-                ));
+                );
+                if ok {
+                    self.log.debug("deleted", &line);
+                } else {
+                    self.log.error("delete-failed", &line);
+                }
                 reply.send(out);
             }
             WriteReq::TakeBack { what, reply } => {
                 let out = self.take_back(&what).await;
-                self.log.line(&format!(
+                let line = format!(
                     "take back of {} finished {out:?} ms={}",
                     what.added.len() + what.replaced.len(),
                     started.elapsed().as_millis()
-                ));
+                );
+                if matches!(out, TakenBack::Failed { .. }) {
+                    self.log.error("take-back-failed", &line);
+                } else {
+                    self.log.debug("taken-back", &line);
+                }
                 reply.send(out);
             }
         }
@@ -459,11 +477,12 @@ impl Env {
         let t = Instant::now();
         let r = write_call(&conn, &link.name, &link.path, w, self.cfg.write_timeout).await;
         let code = r.as_ref().err().map(Failure::code);
-        self.log.line(&format!(
+        let line = format!(
             "{kind} call ms={} code={}",
             t.elapsed().as_millis(),
             code.as_deref().unwrap_or("ok")
-        ));
+        );
+        self.log.debug("call", &line);
         r.map_err(|f| f.code())
     }
 
@@ -499,7 +518,8 @@ impl Env {
             }
             let waiting = failure == "book-unavailable" || is_transient(&failure);
             if !waiting || Instant::now() >= deadline {
-                self.log.line(&format!("read failed code={failure}"));
+                let line = format!("read failed code={failure}");
+                self.log.warning("read-failed", &line);
                 return Err(failure);
             }
             Timer::after(POLL * 2).await;
@@ -552,13 +572,14 @@ impl Env {
         let watch = self.watch(book);
         let clean = is_clean(returned, watch, online, &connection);
         let rejected = is_rejected(returned, watch, online, &connection);
-        self.log.line(&format!(
+        let line = format!(
             "refresh finished ms={} returned={returned} progress_empty={} errors={} rejections={} online={online} connection={connection} clean={clean} rejected={rejected}",
             t.elapsed().as_millis(),
             watch.progress_empty,
             watch.errors,
             watch.rejections
-        ));
+        );
+        self.log.debug("refreshed", &line);
         Refreshed {
             clean,
             online,

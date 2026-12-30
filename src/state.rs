@@ -548,7 +548,7 @@ impl State {
                     }
                     let done = self.dir.apply(batch);
                     if done.skipped > 0 {
-                        say!("{} cards skipped: {}", crate::clock(), done.skipped);
+                        cosmic_ext_log::debug!("cards-skipped", "{} cards skipped", done.skipped);
                     }
                 }
                 Event::FirstLoadFinished { book } => {

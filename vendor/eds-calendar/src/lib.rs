@@ -72,7 +72,7 @@ pub use check::{Check, Look, Missing, Unfinished};
 pub use chrono_tz::Tz;
 pub use client::{CalendarRead, Client, Error};
 pub use ical::{Event, Person, Reply as Answer, Status};
-pub use log::{LogSink, clock, discard};
+pub use log::{Level, LogSink, discard};
 pub use series::{Failed, Modified, Moved, Removed, Saved};
 pub use source::{Kind, RawSource, Source};
 pub use task_write::{TASK_CHANGED, TASK_GONE};

@@ -569,11 +569,11 @@ fn run_from(
         while let Err(refused) = carry_out(cal, uid, &one, &now, over.allow(&now, mine)?) {
             let tried = AGAIN.len() - again.len() + 1;
             let numbers: Vec<_> = parts(&now).days.iter().map(|d| sequence(&d.text)).collect();
-            note(&format!(
-                "step {nth}, try {tried}: {refused}; held: SEQUENCE {} and {numbers:?}, version {}",
+            let line = format!(
+                "step {nth}, try {tried}: {refused}; held: SEQUENCE {} and {numbers:?}",
                 series_sequence(&now),
-                etag(&now).as_deref().unwrap_or("none"),
-            ));
+            );
+            note("write-retry", &line);
             let Some(wait) = again.next().filter(|_| is_refused(&refused)) else {
                 return Err(refused);
             };

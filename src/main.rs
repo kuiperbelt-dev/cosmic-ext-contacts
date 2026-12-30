@@ -11,7 +11,17 @@ use cosmic_ext_contacts::{guard, leave};
 const USAGE: &str = "usage: cosmic-ext-contacts [show BOOK-UID CONTACT-UID]\n       cosmic-ext-contacts --version | --help";
 
 fn main() {
-    cosmic_ext_contacts::install_panic_hook();
+    let brief = std::env::args_os().skip(1).any(|a| {
+        ["--version", "-V", "--help", "-h", leave::FINISH_DELETES]
+            .iter()
+            .any(|b| a == *b)
+    });
+    let start = if brief {
+        cosmic_ext_log::start_quietly
+    } else {
+        cosmic_ext_log::start
+    };
+    start("cosmic-ext-contacts", env!("CARGO_PKG_VERSION"));
     // `args()` panics on text that is not UTF-8, and would print it.
     let args: Vec<String> = match std::env::args_os()
         .skip(1)
@@ -36,7 +46,11 @@ fn main() {
         _ => {}
     }
     if let Err(e) = guard::check_process_env() {
-        say!("{} refusing to start: {e}", cosmic_ext_contacts::clock());
+        cosmic_ext_log::error!(
+            "refused-to-start",
+            "refusing to start: the test folders are not a private rig"
+        );
+        cosmic_ext_log::debug!("refused-to-start", "{e}");
         std::process::exit(2);
     }
     carried::take_over();
@@ -64,7 +78,8 @@ fn main() {
                 .min_height(480.0),
         );
     if let Err(e) = cosmic::app::run_single_instance::<App>(settings, cli) {
-        say!("{} the window stopped: {e}", cosmic_ext_contacts::clock());
+        cosmic_ext_log::error!("window-failed", "The window could not run");
+        cosmic_ext_log::debug!("window-failed", "{e}");
         std::process::exit(1);
     }
 }

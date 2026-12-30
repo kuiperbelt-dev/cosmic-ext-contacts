@@ -1,5 +1,6 @@
 //! The window: header, sidebar, list, card, settings drawer, keys, and the link to EDS and the photo threads.
 
+use cosmic_ext_log::{debug, error, warning};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -334,8 +335,16 @@ fn show_timeout() -> Task<Message> {
     })
 }
 
-fn log(msg: &str) {
-    say!("{} app: {msg}", crate::clock());
+/// Passes a line of `eds_calendar` to the system log.
+pub(crate) fn library_line(level: eds_calendar::Level, kind: &'static str, text: &str) {
+    use cosmic_ext_log::Level;
+    let level = match level {
+        eds_calendar::Level::Error => Level::Error,
+        eds_calendar::Level::Warning => Level::Warning,
+        eds_calendar::Level::Info => Level::Info,
+        eds_calendar::Level::Debug => Level::Debug,
+    };
+    cosmic_ext_log::line(level, kind, format_args!("{text}"));
 }
 
 impl App {
@@ -581,11 +590,12 @@ impl App {
         }
         if !self.ready_logged && !self.state.loading() && self.state.all_count() > 0 {
             self.ready_logged = true;
-            log(&format!(
+            debug!(
+                "window",
                 "list ready: {} contacts in {} ms",
                 self.state.all_count(),
                 self.started.elapsed().as_millis()
-            ));
+            );
             probe::mark("list-ready", &self.state.all_count().to_string());
             if self.perf.is_some() {
                 return Task::batch([
@@ -598,11 +608,12 @@ impl App {
                 ]);
             }
         }
-        log(&format!(
+        debug!(
+            "window",
             "events {n}, contacts {}, rows {}",
             self.state.all_count(),
             self.state.lines().len()
-        ));
+        );
         // The list widget does not exist until the first rows do, so a scroll asked for with them is repeated once
         // they are laid out.
         let rescroll = (out.scroll.is_some() && !had_rows).then(|| {
@@ -674,12 +685,12 @@ fn run_open(uri: &str) -> bool {
     {
         Ok(status) => {
             if !status.success() {
-                log(&format!("xdg-open failed: {status}"));
+                error!("open-failed", "xdg-open failed: {status}");
             }
             status.success()
         }
         Err(e) => {
-            log(&format!("could not start xdg-open: {:?}", e.kind()));
+            error!("open-failed", "could not start xdg-open: {:?}", e.kind());
             false
         }
     }
@@ -726,7 +737,7 @@ impl Application for App {
         let config = Config::load();
         let mut state = State::new(config, DEFAULT_SIZE.0);
         state.view_h = DEFAULT_SIZE.1 - ABOVE_LIST_H;
-        let sink: eds::LogSink = std::sync::Arc::new(|l| say!("{l}"));
+        let sink: eds::LogSink = std::sync::Arc::new(library_line);
         let eds = eds::start(eds::Config {
             log: sink,
             ..eds::Config::default()
@@ -799,7 +810,7 @@ impl Application for App {
             tokio::time::sleep(LOADING_LABEL_AFTER).await;
             Message::LoadingLabel
         });
-        log("started");
+        debug!("window", "started");
         let wait = if show_requested {
             show_timeout()
         } else {
@@ -810,10 +821,11 @@ impl Application for App {
             let listed = tokio::task::spawn_blocking(move || {
                 let l = contacts_core::Drafts::new(dir).list();
                 if !l.problems.is_empty() {
-                    log(&format!(
+                    warning!(
+                        "drafts-unreadable",
                         "{} draft files could not be read",
                         l.problems.len()
-                    ));
+                    );
                 }
                 l.drafts
             })
@@ -999,7 +1011,7 @@ impl Application for App {
             && action == "show"
             && args.len() == 2
         {
-            log("show request from a second start");
+            debug!("window", "show request from a second start");
             probe::mark("show-request", "");
             let task = self.launch(Launch::Show(ContactId::new(&args[0], &args[1])));
             self.mark_state();
@@ -1241,7 +1253,11 @@ impl App {
             }
             Message::OpenAccounts => {
                 if let Err(e) = eds::open_online_accounts() {
-                    log(&format!("could not start Online Accounts: {:?}", e.kind()));
+                    error!(
+                        "open-failed",
+                        "Online Accounts could not be started: {:?}",
+                        e.kind()
+                    );
                     self.accounts_missing = true;
                     self.ed.menu = None;
                     return crate::layers::focus_primary();
@@ -1253,7 +1269,7 @@ impl App {
             }
             Message::Accounts(list) => {
                 if self.state.set_accounts(list) {
-                    log("an account works again");
+                    debug!("window", "an account works again");
                     self.eds.refresh();
                 }
             }

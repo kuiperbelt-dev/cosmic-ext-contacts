@@ -1,5 +1,6 @@
 //! Delete with its toast, undo and redo of saved actions, and closing the window with work still in flight.
 
+use cosmic_ext_log::{debug, warning};
 use std::time::{Duration, Instant};
 
 use contacts_core::{Card, ContactId, Draft, DraftState, Edit, repair};
@@ -113,11 +114,7 @@ impl App {
     }
 
     pub(crate) fn delete_done(&mut self, id: ContactId, o: DeleteOutcome) -> Task<Message> {
-        say!(
-            "{} edit: delete outcome {:?}",
-            crate::clock(),
-            delete_name(&o)
-        );
+        debug!("delete-outcome", "delete outcome {}", delete_name(&o));
         let seen = self.ed.deletes.answered(&id);
         match after_delete(&o) {
             AfterDelete::Gone => {
@@ -218,7 +215,7 @@ impl App {
                         },
                     );
                     if let Err(e) = kept {
-                        say!("{} edit: undo not kept: {:?}", crate::clock(), e.kind());
+                        warning!("undo-not-kept", "Undo could not be kept: {:?}", e.kind());
                     }
                 }
                 let step = Step::Imported {
@@ -338,9 +335,9 @@ impl App {
         let Some(job) = self.ed.history_job.take_if(|j| j.seq == seq) else {
             return Task::none();
         };
-        say!(
-            "{} edit: history save {}",
-            crate::clock(),
+        debug!(
+            "undo-outcome",
+            "history save {}",
             crate::edit_app::outcome_name(&o)
         );
         let (SaveOutcome::Saved { card } | SaveOutcome::WaitingToSync { card }) = o else {
@@ -513,9 +510,9 @@ impl App {
         if !deletes.is_empty()
             && let Err(e) = hand_over(&deletes)
         {
-            say!(
-                "{} edit: deletes not handed over: {:?}",
-                crate::clock(),
+            warning!(
+                "handover-failed",
+                "The deletes were not handed over: {:?}",
                 e.kind()
             );
             let sent = deletes

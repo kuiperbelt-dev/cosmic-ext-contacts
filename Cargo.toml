@@ -23,6 +23,8 @@ cosmic-ext-parts = { path = "vendor/cosmic-ext-parts" }
 cosmic-keylabel = { path = "crates/cosmic-keylabel" }
 # Takes the settings along from the earlier app ID.
 cosmic-ext-new-id = { path = "vendor/cosmic-ext-parts/new-id" }
+# Lines for the system log.
+cosmic-ext-log = { path = "vendor/cosmic-ext-parts/log" }
 # Software renderer only: the GPU renderer starts later and uses more memory (docs/DESIGN.md).
 libcosmic = { git = "https://github.com/pop-os/libcosmic.git", default-features = false, features = ["winit", "wayland", "tokio", "multi-window", "desktop", "desktop-systemd-scope", "single-instance", "xdg-portal", "about"] }
 futures = "0.3"

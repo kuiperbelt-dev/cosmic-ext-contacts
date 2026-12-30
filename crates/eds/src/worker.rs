@@ -140,6 +140,15 @@ impl Ctx {
         entry.emitted = Some(now);
     }
 
+    /// Whether the book's last session ended in an error.
+    fn failed(&self, uid: &str) -> bool {
+        self.shared
+            .borrow()
+            .books
+            .get(uid)
+            .is_some_and(|e| e.failed)
+    }
+
     fn update(&self, uid: &str, f: impl FnOnce(&mut BookEntry)) {
         if let Some(e) = self.shared.borrow_mut().books.get_mut(uid) {
             f(e);
@@ -203,7 +212,8 @@ pub(crate) async fn run(
             Err(reason) => reason,
             Ok(()) => unreachable!("a session ends with a reason"),
         };
-        if last_told != Some(reason) {
+        let told = last_told != Some(reason);
+        if told {
             let _ = tx.try_send(Event::Unavailable(reason));
             last_told = Some(reason);
         }
@@ -216,10 +226,16 @@ pub(crate) async fn run(
             Unavailable::NotInstalled => cfg.poll_missing,
             _ => delay,
         };
-        log.line(&format!(
+        let line = format!(
             "unavailable reason={reason:?} retry_ms={}",
             wait.as_millis()
-        ));
+        );
+        // A warning when it starts or its reason changes, not at every try.
+        if told {
+            log.warning("eds-unavailable", &line);
+        } else {
+            log.debug("eds-unavailable", &line);
+        }
         // Only a retry request shortens the wait.
         let _ = future::or(
             async {
@@ -325,7 +341,7 @@ async fn session(
     let conn = match connect(cfg).await {
         Ok(c) => c,
         Err(f) => {
-            log.line(&format!("no bus code={}", f.code()));
+            log.debug("no-bus", &format!("no bus code={}", f.code()));
             return Err(Unavailable::NoBus);
         }
     };
@@ -347,7 +363,7 @@ async fn session(
         {
             Ok(r) => names.extend(r.body().deserialize::<Vec<String>>().unwrap_or_default()),
             Err(f) => {
-                log.line(&format!("{member} failed code={}", f.code()));
+                log.debug("call-failed", &format!("{member} failed code={}", f.code()));
                 return Err(Unavailable::NoBus);
             }
         }
@@ -372,7 +388,10 @@ async fn session(
     let raws = match list_sources(&ctx.conn, &sources_name, cfg.call_timeout).await {
         Ok(r) => r,
         Err(f) => {
-            log.line(&format!("source list failed code={}", f.code()));
+            log.debug(
+                "source-list-failed",
+                &format!("source list failed code={}", f.code()),
+            );
             return Err(Unavailable::NotResponding);
         }
     };
@@ -397,13 +416,16 @@ async fn session(
         .await
         .map_err(|_| Unavailable::ServiceLost)?;
 
-    *last_told = None;
+    if last_told.take().is_some() {
+        log.info("eds-connected", "Evolution Data Server is reachable again");
+    }
     ctx.emit(Event::Available);
-    log.line(&format!(
+    let line = format!(
         "connected sources={} setup_ms={}",
         raws.len(),
         started.elapsed().as_millis()
-    ));
+    );
+    log.debug("connected", &line);
 
     let mut tasks: HashMap<String, BookTask> = HashMap::new();
     apply_sources(&ctx, ex, &mut tasks, &raws);
@@ -449,7 +471,10 @@ async fn session(
                 match list_sources(&ctx.conn, &sources_name, cfg.call_timeout).await {
                     Ok(raws) => apply_sources(&ctx, ex, &mut tasks, &raws),
                     Err(f) => {
-                        log.line(&format!("source list failed code={}", f.code()));
+                        log.debug(
+                            "source-list-failed",
+                            &format!("source list failed code={}", f.code()),
+                        );
                         return Err(Unavailable::ServiceLost);
                     }
                 }
@@ -522,8 +547,8 @@ fn apply_sources(
             ctx.emit(Event::BookGone { uid: uid.clone() });
         }
         shared.mirrors.remove(&uid);
-        ctx.log
-            .line(&format!("book removed books={}", shared.books.len()));
+        let line = format!("book removed books={}", shared.books.len());
+        ctx.log.debug("book-removed", &line);
     }
 }
 
@@ -542,14 +567,16 @@ async fn book_loop(ctx: Ctx, uid: String, cmds: Receiver<BookCmd>) {
         match ended {
             Ended::Stopped => return,
             Ended::NameLost => {
-                ctx.log.line("book service went away");
+                ctx.log.warning("book-lost", "book service went away");
                 delay = ctx.cfg.retry_min;
             }
             Ended::Failed(code) => {
-                ctx.log.line(&format!(
-                    "book failed code={code} retry_ms={}",
-                    delay.as_millis()
-                ));
+                let line = format!("book failed code={code} retry_ms={}", delay.as_millis());
+                if ctx.failed(&uid) {
+                    ctx.log.debug("book-failed", &line);
+                } else {
+                    ctx.log.warning("book-failed", &line);
+                }
                 ctx.update(&uid, |e| {
                     e.failed = true;
                     e.opened = false;
@@ -663,6 +690,9 @@ async fn book_session_inner(
         .entry(uid.to_string())
         .or_default()
         .begin_load();
+    if ctx.failed(uid) {
+        ctx.log.info("book-recovered", "The book is open again");
+    }
     ctx.update(uid, |e| {
         e.writable = writable;
         e.online = online;
@@ -677,9 +707,8 @@ async fn book_session_inner(
     });
     ctx.call(&name, &view_path, VIEW_IFACE, "Start", &(), to)
         .await?;
-    ctx.log.line(&format!(
-        "book opened ms={opened_ms} writable={writable} online={online}"
-    ));
+    let line = format!("book opened ms={opened_ms} writable={writable} online={online}");
+    ctx.log.debug("book-opened", &line);
 
     let mut cards_seen = 0usize;
     enum Got {
@@ -719,10 +748,14 @@ async fn book_session_inner(
             Got::Cmd(Some(BookCmd::Refresh)) => {
                 let t = Instant::now();
                 match ctx.call(&name, &path, BOOK_IFACE, "Refresh", &(), to).await {
-                    Ok(_) => ctx
-                        .log
-                        .line(&format!("refresh ok ms={}", t.elapsed().as_millis())),
-                    Err(f) => ctx.log.line(&format!("refresh failed code={}", f.code())),
+                    Ok(_) => {
+                        let line = format!("refresh ok ms={}", t.elapsed().as_millis());
+                        ctx.log.debug("refreshed", &line);
+                    }
+                    Err(f) => {
+                        let line = format!("refresh failed code={}", f.code());
+                        ctx.log.warning("refresh-failed", &line);
+                    }
                 }
             }
             Got::Cmd(Some(BookCmd::Retry)) => {}
@@ -747,8 +780,10 @@ async fn book_session_inner(
                 // Only a refused upload (400, 413, 415, 422) means the server was reached and said no to some card.
                 let text = m.body().deserialize::<String>().ok();
                 let rejection = text.as_deref().is_some_and(is_put_refusal);
-                ctx.log
-                    .line(&format!("book error signal http_rejection={rejection}"));
+                ctx.log.debug(
+                    "book-error",
+                    &format!("book error signal http_rejection={rejection}"),
+                );
                 ctx.update(uid, |e| e.watch.record_error(text.as_deref()));
             }
             Got::BookError(_) => return Ok(Ended::NameLost),
@@ -787,8 +822,10 @@ fn handle_view_message(
                 .or_default()
                 .upsert(cards);
             if delta.skipped > 0 {
-                ctx.log
-                    .line(&format!("cards without uid skipped={}", delta.skipped));
+                ctx.log.debug(
+                    "cards-skipped",
+                    &format!("cards without uid skipped={}", delta.skipped),
+                );
             }
             send_cards(ctx, uid, delta.added, delta.changed, Vec::new());
         }
@@ -805,10 +842,13 @@ fn handle_view_message(
         }
         "Progress" => {
             let (percent, message): (u32, String) = body.deserialize()?;
-            ctx.log.line(&format!(
-                "view progress percent={percent} message_len={}",
-                message.len()
-            ));
+            ctx.log.debug(
+                "view-progress",
+                &format!(
+                    "view progress percent={percent} message_len={}",
+                    message.len()
+                ),
+            );
             if message.is_empty() {
                 ctx.update(uid, |e| e.watch.progress_empty = true);
             }
@@ -830,10 +870,13 @@ fn handle_view_message(
                     book: uid.to_string(),
                 });
                 ctx.update(uid, |e| e.loaded = true);
-                ctx.log.line(&format!(
-                    "first load finished cards={total} received={cards_seen} ms={}",
-                    began.elapsed().as_millis()
-                ));
+                ctx.log.debug(
+                    "first-load",
+                    &format!(
+                        "first load finished cards={total} received={cards_seen} ms={}",
+                        began.elapsed().as_millis()
+                    ),
+                );
             }
         }
         _ => {}

@@ -983,6 +983,7 @@ dependencies = [
  "account-bar",
  "async-channel",
  "contacts-core",
+ "cosmic-ext-log",
  "cosmic-ext-new-id",
  "cosmic-ext-parts",
  "cosmic-keylabel",
@@ -1000,6 +1001,10 @@ dependencies = [
  "tempfile",
  "tokio",
 ]
+
+[[package]]
+name = "cosmic-ext-log"
+version = "0.1.0"
 
 [[package]]
 name = "cosmic-ext-new-id"

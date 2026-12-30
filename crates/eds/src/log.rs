@@ -1,35 +1,25 @@
-//! Log lines go to a callback the caller supplies. They hold counts, timings and error codes only.
+//! Log lines go to a callback the caller supplies, each with a level and a fixed name for its kind.
+//! They hold counts, timings and error codes only.
 
-use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
-
-pub type LogSink = Arc<dyn Fn(&str) + Send + Sync>;
+pub use eds_calendar::{Level, LogSink, discard};
 
 #[derive(Clone)]
 pub(crate) struct Log(pub(crate) LogSink);
 
 impl Log {
-    pub(crate) fn line(&self, msg: &str) {
-        (self.0)(&format!("{} eds: {msg}", clock()));
+    pub(crate) fn error(&self, kind: &'static str, msg: &str) {
+        (self.0)(Level::Error, kind, msg);
     }
-}
 
-/// UTC time of day with milliseconds.
-pub fn clock() -> String {
-    let d = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
-    let secs = d.as_secs() % 86_400;
-    format!(
-        "{:02}:{:02}:{:02}.{:03}",
-        secs / 3600,
-        secs / 60 % 60,
-        secs % 60,
-        d.subsec_millis()
-    )
-}
+    pub(crate) fn warning(&self, kind: &'static str, msg: &str) {
+        (self.0)(Level::Warning, kind, msg);
+    }
 
-/// A sink that drops every line.
-pub fn discard() -> LogSink {
-    Arc::new(|_| {})
+    pub(crate) fn info(&self, kind: &'static str, msg: &str) {
+        (self.0)(Level::Info, kind, msg);
+    }
+
+    pub(crate) fn debug(&self, kind: &'static str, msg: &str) {
+        (self.0)(Level::Debug, kind, msg);
+    }
 }

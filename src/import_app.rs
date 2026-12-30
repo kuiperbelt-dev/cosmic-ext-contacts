@@ -1,5 +1,6 @@
 //! File > Import: choose a vCard file, say what it holds and where it goes, then save its cards one at a time.
 
+use cosmic_ext_log::{debug, error};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -543,14 +544,15 @@ impl App {
             return Task::none();
         };
         let c = imp.counts;
-        say!(
-            "{} import: {end:?} added {} replaced {} skipped {} failed {}",
-            crate::clock(),
-            c.added,
-            c.updated,
-            c.skipped,
-            c.failed
+        let line = format!(
+            "{end:?} added {} replaced {} skipped {} failed {}",
+            c.added, c.updated, c.skipped, c.failed
         );
+        if c.failed > 0 || end == End::Lost {
+            error!("import-failed", "The import did not finish: {line}");
+        } else {
+            debug!("imported", "import: {line}");
+        }
         imp.stage = Stage::Done(end);
         if keeps_window(end, c.failed) {
             return focus_primary();

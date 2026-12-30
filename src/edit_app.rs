@@ -1,6 +1,7 @@
 //! Opening, changing, saving and closing an edit: the glue between the form (`editor`), the decisions (`decide`),
 //! the draft files (`draft_io`) and EDS.
 
+use cosmic_ext_log::{debug, error, warning};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -577,11 +578,7 @@ impl App {
         let key = (s.book.clone(), s.uid.clone());
         let combined = s.combined;
         let next = after_save(&outcome, combined);
-        say!(
-            "{} edit: save outcome {}",
-            crate::clock(),
-            outcome_name(&outcome)
-        );
+        debug!("save-outcome", "save outcome {}", outcome_name(&outcome));
         if let SaveOutcome::Changed { newer } = &outcome {
             return self.merge_newer(newer.clone(), true);
         }
@@ -844,7 +841,7 @@ impl App {
             if !self.ed.verifying.insert(key.clone()) {
                 continue;
             }
-            say!("{} edit: checking a save against its book", crate::clock());
+            debug!("verify", "checking a save against its book");
             let edit = Edit::reopen(&d);
             let original = text_of(edit.original());
             let is_new = original.lines().filter(|l| !l.trim().is_empty()).all(|l| {
@@ -869,11 +866,7 @@ impl App {
     fn verified(&mut self, key: Key, outcome: SaveOutcome) -> Task<Message> {
         self.ed.verifying.remove(&key);
         let next = after_save(&outcome, false);
-        say!(
-            "{} edit: verify outcome {}",
-            crate::clock(),
-            outcome_name(&outcome)
-        );
+        debug!("verify", "verify outcome {}", outcome_name(&outcome));
         match next.draft {
             DraftAction::Delete => {
                 self.drop_draft(&key);
@@ -898,9 +891,9 @@ impl App {
         for f in &faults {
             match f {
                 Fault::NewerFormat => {
-                    say!("{} edit: a draft is in a newer format", crate::clock())
+                    warning!("draft-newer", "A draft is in a newer format")
                 }
-                Fault::Failed(k) => say!("{} edit: draft write failed: {k}", crate::clock()),
+                Fault::Failed(k) => error!("draft-failed", "A draft could not be written: {k}"),
             }
         }
         let text = if faults.contains(&Fault::NewerFormat) {

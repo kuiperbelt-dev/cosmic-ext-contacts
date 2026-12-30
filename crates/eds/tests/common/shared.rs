@@ -183,7 +183,7 @@ struct Logs(Arc<Mutex<Vec<String>>>);
 impl Logs {
     fn sink(&self) -> eds::LogSink {
         let v = self.0.clone();
-        Arc::new(move |l| v.lock().unwrap().push(l.to_string()))
+        Arc::new(move |_, kind, l| v.lock().unwrap().push(format!("{kind}: {l}")))
     }
 
     fn lines(&self) -> Vec<String> {
@@ -213,15 +213,6 @@ impl Logs {
             ] {
                 assert!(!line.contains(secret), "log line leaks {secret:?}: {line}");
             }
-            let b = line.as_bytes();
-            assert!(
-                b.len() > 13
-                    && b[2] == b':'
-                    && b[5] == b':'
-                    && b[8] == b'.'
-                    && &line[12..18] == " eds: ",
-                "{line}"
-            );
         }
     }
 }

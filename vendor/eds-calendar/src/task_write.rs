@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 
 use zbus::blocking::Proxy;
 
-use crate::client::{Client, Error, step, stored_components};
+use crate::attach;
+use crate::client::{Client, Error, stored_components};
 use crate::held::{PAUSES, fetch, pause};
 use crate::log::note;
 use crate::source::Source;
@@ -148,8 +149,7 @@ impl Client {
         self.with_writable_task_list(source, |list| {
             for date in dates {
                 let text = component_of(date).ok_or_else(|| Error("no-component".into()))?;
-                list.call_method("ModifyObjects", &(vec![text], "this", 0u32))
-                    .map_err(|e| step("modify", e))?;
+                attach::modify(list, &text, "this", 0).map_err(|e| e.of("modify"))?;
             }
             Ok(())
         })
@@ -210,17 +210,8 @@ impl Client {
 fn carry_out(list: &Proxy<'_>, uid: &str, what: Do, flags: u32) -> Result<(), Error> {
     match what {
         Do::Nothing => Ok(()),
-        Do::Modify(text) => list
-            .call_method("ModifyObjects", &(vec![text], "all", flags))
-            .map(drop)
-            .map_err(|e| step("modify", e)),
-        Do::Remove => list
-            .call_method(
-                "RemoveObjects",
-                &(vec![(uid.to_string(), String::new())], "all", flags),
-            )
-            .map(drop)
-            .map_err(|e| step("remove", e)),
+        Do::Modify(text) => attach::modify(list, &text, "all", flags).map_err(|e| e.of("modify")),
+        Do::Remove => attach::remove(list, uid, "", "all", flags).map_err(|e| e.of("remove")),
     }
 }
 

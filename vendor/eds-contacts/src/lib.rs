@@ -20,6 +20,8 @@
 
 mod bus;
 mod event;
+#[cfg(feature = "write")]
+mod links;
 mod log;
 mod mirror;
 mod photo;

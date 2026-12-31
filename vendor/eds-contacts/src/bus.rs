@@ -4,12 +4,19 @@
 //! caller can choose a flag, so the flags that overwrite the server (0) or silently drop the edit (4)
 //! cannot be sent.
 
+#[cfg(feature = "write")]
+use std::path::Path;
 use std::time::Duration;
 
 use async_io::Timer;
 use futures_lite::future;
 use zbus::zvariant::DynamicType;
 use zbus::{Connection, Message};
+
+#[cfg(feature = "write")]
+use crate::log::Log;
+#[cfg(feature = "write")]
+use crate::worker::Link;
 
 /// The method names this crate may call. Reading, opening, closing and asking a book to resync.
 pub(crate) const READ_ONLY_CALLS: &[&str] = &[
@@ -144,14 +151,35 @@ pub(crate) enum CardWrite<'a> {
     RemoveAll(&'a [&'a str]),
 }
 
+/// Makes one write. A card for a server goes without the pictures that would send files of this computer; when the
+/// book's folder cannot be learned, nothing is written.
 #[cfg(feature = "write")]
 pub(crate) async fn write_call(
     conn: &Connection,
-    dest: &str,
-    path: &str,
+    book: &Link,
     write: CardWrite<'_>,
     limit: Duration,
+    log: &Log,
 ) -> Result<(), Failure> {
+    const IFACE: &str = "org.gnome.evolution.dataserver.AddressBook";
+    let (dest, path) = (book.name.as_str(), book.path.as_str());
+    let safe;
+    let write = match write {
+        CardWrite::Create(card) | CardWrite::Modify(card) if book.remote => {
+            let folder: String = get_property(conn, dest, path, IFACE, "CacheDir", limit).await?;
+            let (text, left_out) = crate::links::safe(card, Path::new(&folder));
+            if left_out > 0 {
+                let line = format!("{left_out} pictures left out: links to files here");
+                log.warning("pictures-left-out", &line);
+            }
+            safe = text;
+            match write {
+                CardWrite::Create(_) => CardWrite::Create(&safe),
+                _ => CardWrite::Modify(&safe),
+            }
+        }
+        other => other,
+    };
     let (member, items) = match write {
         CardWrite::Create(c) => ("CreateContacts", vec![c]),
         CardWrite::Modify(c) => ("ModifyContacts", vec![c]),
@@ -163,7 +191,7 @@ pub(crate) async fn write_call(
         conn.call_method(
             Some(dest),
             path,
-            Some("org.gnome.evolution.dataserver.AddressBook"),
+            Some(IFACE),
             member,
             &(items, FAIL_ON_CONFLICT),
         ),

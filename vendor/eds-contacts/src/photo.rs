@@ -107,8 +107,44 @@ pub fn read_photo(location: &str, limit: usize) -> Result<Vec<u8>, PhotoError> {
     read_photo_in(&PhotoRoots::from_env(), location, limit)
 }
 
+/// Whether EDS keeps pictures at `path`, below one of its folders. Its databases are in the same folders.
+fn is_picture_place(path: &Path) -> bool {
+    let parts: Vec<_> = path.iter().filter_map(|p| p.to_str()).collect();
+    match parts[..] {
+        // A book on this computer.
+        ["addressbook", _, "photos", _] => true,
+        // The cache of a book on a server.
+        ["addressbook", _, name] => is_copy_name(name),
+        _ => false,
+    }
+}
+
+/// Whether a file in a book's cache folder is a picture: `PHOTO-<hash of the UID>-<number>`, or `LOGO-`.
+fn is_copy_name(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.starts_with("photo-") || name.starts_with("logo-")
+}
+
+/// Whether `link` leads to a picture that EDS put into `folder`, the cache folder of a book. True for one that is
+/// missing: EDS then refuses the write, where leaving it out would take it off the server.
+#[cfg(feature = "write")]
+pub(crate) fn is_eds_copy(folder: &Path, link: &str) -> bool {
+    let Ok(path) = local_path(link) else {
+        return false;
+    };
+    let name = path.strip_prefix(folder).ok().and_then(Path::to_str);
+    let Some(name) = name.filter(|n| !n.contains('/') && is_copy_name(n)) else {
+        return false;
+    };
+    match (path.canonicalize(), folder.canonicalize()) {
+        (Ok(real), Ok(folder)) => real.is_file() && real == folder.join(name),
+        (Err(e), _) => e.kind() == std::io::ErrorKind::NotFound,
+        _ => false,
+    }
+}
+
 /// Reads the photo at `location` (a `file://` URI or absolute path). The file must be a regular file
-/// inside one of `roots` after symbolic links are resolved, and at most `limit` bytes.
+/// where EDS keeps pictures inside one of `roots`, after symbolic links are resolved, and at most `limit` bytes.
 pub fn read_photo_in(
     roots: &PhotoRoots,
     location: &str,
@@ -120,7 +156,7 @@ pub fn read_photo_in(
         .paths()
         .iter()
         .filter_map(|r| r.canonicalize().ok())
-        .any(|r| real.starts_with(&r) && real != r);
+        .any(|r| real.strip_prefix(&r).is_ok_and(is_picture_place));
     if !inside {
         return Err(PhotoError::Outside);
     }
@@ -215,6 +251,12 @@ mod tests {
         );
         assert_eq!(
             read_photo_in(&s.roots(), "/etc/hostname", 100),
+            Err(PhotoError::Outside)
+        );
+        let contacts = s.0.join("data/evolution/addressbook/b1/contacts.db");
+        fs::write(&contacts, "x").unwrap();
+        assert_eq!(
+            read_photo_in(&s.roots(), contacts.to_str().unwrap(), 100),
             Err(PhotoError::Outside)
         );
     }

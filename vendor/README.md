@@ -6,7 +6,7 @@ the last; its `--check` fails when they differ from the source.
 
 | Path | What it is | Source commit | License |
 |---|---|---|---|
-| `eds-calendar/` | Evolution Data Server over D-Bus; Contacts uses its account health and sign-in rules | cosmic-ext-eds 4cd6cba590db24ab3a06c7bd58c1573d6abe047c | GPL-3.0-or-later |
+| `eds-calendar/` | Evolution Data Server over D-Bus; Contacts uses its account health and sign-in rules | cosmic-ext-eds b67d294ab46db7c1a62c9ee72fe176d93eca97c4 | GPL-3.0-or-later |
 | `eds-contacts/` | address books over D-Bus, with writing, and the private test server in `rig/` | the same | GPL-3.0-or-later |
 | `contacts-core/` | contact cards: reading, searching, merging and writing vCards | the same | GPL-3.0-or-later |
 | `account-bar/` | the warning bar and mark for an online account that is not working | the same | GPL-3.0-or-later |

@@ -2,13 +2,13 @@
 
 # Contacts
 
-The missing link to your Google contacts. Fix a phone number on your desktop and it's right on your phone too. Works with other accounts as well.
+An address book for your Google, Nextcloud and other CardDAV contacts. Changes sync to your phone, or keep contacts only on this computer.
 
 [Manual](docs/MANUAL.md) · [kuiperbelt.dev/contacts](https://kuiperbelt.dev/contacts/) · [What's new](CHANGELOG.md)
 
 ![The contact list and a card](docs/images/list.png)
 
-Other accounts means Nextcloud and anything else that speaks CardDAV, or no account at all: contacts can stay on this computer. The contacts are the same ones Evolution and GNOME Contacts show.
+The contacts are the same ones Evolution and GNOME Contacts show.
 
 ## Install
 

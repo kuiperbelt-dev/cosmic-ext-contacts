@@ -46,6 +46,27 @@ impl<'a, Message> Area<'a, Message> {
             Internal::Set(_) => 0,
         }
     }
+
+    fn push_place(&self, layout: Layout<'_>, places: &mut DndDestinationRectangles) {
+        let formats = self.wants.formats();
+        // A place that names no format would take all of them.
+        if formats.is_empty() {
+            return;
+        }
+        let bounds = layout.bounds();
+        places.push(DndDestinationRectangle {
+            id: self.number(),
+            rectangle: dnd::Rectangle {
+                x: f64::from(bounds.x),
+                y: f64::from(bounds.y),
+                width: f64::from(bounds.width),
+                height: f64::from(bounds.height),
+            },
+            mime_types: formats,
+            actions: DndAction::Copy,
+            preferred: DndAction::Copy,
+        });
+    }
 }
 
 #[derive(Default)]
@@ -129,9 +150,7 @@ impl<Message: 'static> Widget<Message, cosmic::Theme, cosmic::Renderer> for Area
         let Event::Dnd(DndEvent::Offer(id, offer)) = event else {
             return;
         };
-        if shell.is_event_captured() {
-            return;
-        }
+        // Also when the content has captured it: every text field captures `Leave`.
         let state = tree.state.downcast_mut::<State>();
         let mine = *id == Some(self.number());
         let was = state.over;
@@ -242,28 +261,23 @@ impl<Message: 'static> Widget<Message, cosmic::Theme, cosmic::Renderer> for Area
         renderer: &cosmic::Renderer,
         places: &mut DndDestinationRectangles,
     ) {
-        // The content's first: where two overlap, the one registered first wins.
-        self.content
-            .as_widget()
-            .drag_destinations(&tree.children[0], layout, renderer, places);
-        let formats = self.wants.formats();
-        // A place that names no format would take all of them.
-        if formats.is_empty() {
-            return;
-        }
-        let bounds = layout.bounds();
-        places.push(DndDestinationRectangle {
-            id: self.number(),
-            rectangle: dnd::Rectangle {
-                x: f64::from(bounds.x),
-                y: f64::from(bounds.y),
-                width: f64::from(bounds.width),
-                height: f64::from(bounds.height),
-            },
-            mime_types: formats,
-            actions: DndAction::Copy,
-            preferred: DndAction::Copy,
-        });
+        let mut inside = DndDestinationRectangles::new();
+        self.content.as_widget().drag_destinations(
+            &tree.children[0],
+            layout,
+            renderer,
+            &mut inside,
+        );
+        // The place pushed last is asked first. Areas in the content come before this one; a place that would rather
+        // move, as a text field would, comes after it, since a move may remove the original.
+        let mut inside = inside.into_rectangles();
+        inside.reverse();
+        let (mut moving, mut copying): (Vec<_>, Vec<_>) = inside
+            .into_iter()
+            .partition(|place| place.preferred == DndAction::Move);
+        places.append(&mut moving);
+        self.push_place(layout, places);
+        places.append(&mut copying);
     }
 
     #[cfg(feature = "a11y")]

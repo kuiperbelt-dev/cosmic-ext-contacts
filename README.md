@@ -10,6 +10,8 @@ An address book for your Google, Nextcloud and other CardDAV contacts. Changes s
 
 The contacts are the same ones Evolution and GNOME Contacts show.
 
+Editing someone, drag a photo onto their picture from your web browser or file manager.
+
 ## Install
 
 Add my package source once, and you get updates with the rest of your system:

@@ -5,6 +5,7 @@ use std::time::Instant;
 
 use contacts_core::{ContactId, PhotoEdit};
 use cosmic::app::Task;
+use cosmic::iced::clipboard::dnd::DndAction;
 use cosmic::iced::{Alignment, Length};
 use cosmic::widget::{self, button, column, container, row, text};
 use cosmic::{Element, theme};
@@ -73,7 +74,10 @@ pub fn editor<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
                 })),
         );
     // A picture can be let go here, from the file manager or a browser.
+    // Only ever a copy: a program told "move" may remove its original.
     widget::dnd_destination(control, dropped::formats())
+        .action(DndAction::Copy)
+        .preferred_action(DndAction::Copy)
         .on_finish(|mime, data, _, _, _| msg(Msg::Dropped(dropped::read(&mime, data))))
         .into()
 }

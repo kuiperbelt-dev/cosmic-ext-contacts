@@ -8,6 +8,7 @@ use cosmic::app::Task;
 use cosmic::iced::{Alignment, Length};
 use cosmic::widget::{self, button, column, container, row, text};
 use cosmic::{Element, theme};
+use cosmic_ext_parts::dropped::{self, Dropped};
 
 use crate::app::{App, CARD_PHOTO, Message};
 use crate::edit_app::EditMsg;
@@ -58,7 +59,7 @@ pub fn editor<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
     } else {
         fl!("edit-photo-choose")
     };
-    column::with_capacity(2)
+    let control = column::with_capacity(2)
         .spacing(sp.space_xxs)
         .align_x(Alignment::Center)
         .width(Length::Fill)
@@ -70,7 +71,10 @@ pub fn editor<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
                 .push_maybe(has.then(|| {
                     button::standard(fl!("edit-photo-remove")).on_press(msg(Msg::Remove))
                 })),
-        )
+        );
+    // A picture can be let go here, from the file manager or a browser.
+    widget::dnd_destination(control, dropped::formats())
+        .on_finish(|mime, data, _, _, _| msg(Msg::Dropped(dropped::read(&mime, data))))
         .into()
 }
 
@@ -152,13 +156,16 @@ impl App {
                 })
             }
             Msg::Picked(None) => Task::none(),
-            Msg::Picked(Some(path)) => cosmic::task::future(async move {
-                let img = tokio::task::spawn_blocking(move || picture::decode_file(&path))
-                    .await
-                    .ok()
-                    .flatten();
-                msg(Msg::Decoded(img.map(Arc::new)))
-            }),
+            Msg::Picked(Some(path)) => decoding(move || picture::decode_file(&path)),
+            // A dialog over the form takes no drops.
+            Msg::Dropped(_) if self.top_layer().is_dialog() => Task::none(),
+            Msg::Dropped(what) => match what {
+                Some(Dropped::Files(paths)) => {
+                    self.picture_msg(Msg::Picked(paths.into_iter().next()))
+                }
+                Some(Dropped::File { bytes, .. }) => decoding(move || picture::decode(&bytes)),
+                Some(Dropped::Text(_)) | None => self.toast(fl!("edit-photo-unreadable"), 5),
+            },
             Msg::Decoded(None) => self.toast(fl!("edit-photo-unreadable"), 5),
             Msg::Decoded(Some(img)) => {
                 let p = Pending::new(img);
@@ -246,4 +253,12 @@ impl App {
             msg(Msg::Encoded(job, out))
         })
     }
+}
+
+/// Reads a picture off the window's thread.
+fn decoding(read: impl FnOnce() -> Option<image::DynamicImage> + Send + 'static) -> Task<Message> {
+    cosmic::task::future(async move {
+        let img = tokio::task::spawn_blocking(read).await.ok().flatten();
+        msg(Msg::Decoded(img.map(Arc::new)))
+    })
 }

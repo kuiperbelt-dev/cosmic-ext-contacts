@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use contacts_core::PhotoEdit;
 use cosmic::widget::image::Handle;
+use cosmic_ext_parts::dropped::Dropped;
 use image::{DynamicImage, GenericImageView, ImageDecoder, ImageFormat, imageops::FilterType};
 
 /// The side of a saved picture. A smaller picture is kept as it is.
@@ -28,6 +29,8 @@ pub enum Msg {
     Choose,
     /// The chooser gave a file, or the person cancelled.
     Picked(Option<PathBuf>),
+    /// Something was dragged onto the picture. `None`: nothing that can be used.
+    Dropped(Option<Dropped>),
     /// The file was read and decoded, or could not be.
     Decoded(Option<Arc<DynamicImage>>),
     /// The square moved along the longer side: 0 to 1.
@@ -109,6 +112,9 @@ pub fn decode_file(path: &std::path::Path) -> Option<DynamicImage> {
 }
 
 pub fn decode(bytes: &[u8]) -> Option<DynamicImage> {
+    if bytes.len() as u64 > MAX_FILE {
+        return None;
+    }
     // Phone pictures are stored as the sensor saw them, with the way to turn them in the EXIF block.
     use crate::photos::{MAX_ALLOC, MAX_PIXELS, MAX_SIDE};
     // The size comes from the header first: a picture over the caps is never decoded.

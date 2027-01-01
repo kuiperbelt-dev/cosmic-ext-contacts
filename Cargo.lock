@@ -996,6 +996,7 @@ dependencies = [
  "libcosmic",
  "rust-embed",
  "serde",
+ "smithay-clipboard",
  "tempfile",
  "tokio",
 ]
@@ -1014,6 +1015,10 @@ version = "0.1.0"
 dependencies = [
  "cosmic-ext-new-id",
  "libcosmic",
+ "ron",
+ "serde",
+ "zbus 6.7.0",
+ "zruntime",
 ]
 
 [[package]]
@@ -4857,7 +4862,6 @@ dependencies = [
 [[package]]
 name = "smithay-clipboard"
 version = "0.8.0"
-source = "git+https://github.com/pop-os/smithay-clipboard?tag=sctk-0.20#859b02c88f45c554049a67c6ddeec1692ce0e20b"
 dependencies = [
  "libc",
  "raw-window-handle",

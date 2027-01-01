@@ -32,6 +32,8 @@ libcosmic = { git = "https://github.com/pop-os/libcosmic.git", default-features 
 futures = "0.3"
 encoding_rs = "0.8"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+# A drop target can ask for a type with any parameters, see vendor/smithay-clipboard/PATCH.md.
+smithay-clipboard = { git = "https://github.com/pop-os/smithay-clipboard", tag = "sctk-0.20" }
 i18n-embed = { version = "0.16", features = ["fluent-system", "desktop-requester"] }
 i18n-embed-fl = "0.10"
 rust-embed = "8"
@@ -49,3 +51,7 @@ debug = 1
 # The software renderer's damage grouping, see vendor/iced_graphics/PATCH.md.
 [patch."https://github.com/pop-os/libcosmic.git"]
 iced_graphics = { path = "vendor/iced_graphics" }
+
+# A dragged type can be asked for with any parameters, see vendor/smithay-clipboard/PATCH.md.
+[patch."https://github.com/pop-os/smithay-clipboard"]
+smithay-clipboard = { path = "vendor/smithay-clipboard" }

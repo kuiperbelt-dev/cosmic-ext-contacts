@@ -1,5 +1,9 @@
 # Contacts changelog
 
+## 0.3.0 (not released yet)
+
+- A picture can be dragged from a web browser or the file manager onto the picture in the form.
+
 ## 0.2.4 (2026-12-30)
 
 - Buttons and spacing follow the density set in COSMIC.

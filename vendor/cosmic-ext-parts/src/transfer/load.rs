@@ -157,8 +157,10 @@ pub fn portal_key(files: Vec<PathBuf>) -> cosmic::iced::Task<Option<String>> {
     /// The most file descriptors a session bus takes in one message.
     const MOST: usize = 16;
 
-    // `O_PATH`: the portal needs no more, and nothing of the file is read.
-    let open = async move {
+    // `O_PATH`: the portal needs no more, and nothing of the file is read. Opening may still take long, where a file is
+    // on a phone or a server, so it has a thread of its own.
+    let (done, opened) = cosmic::iced::futures::channel::oneshot::channel();
+    std::thread::spawn(move || {
         let open = |f: &PathBuf| {
             std::fs::File::options()
                 .read(true)
@@ -166,11 +168,12 @@ pub fn portal_key(files: Vec<PathBuf>) -> cosmic::iced::Task<Option<String>> {
                 .open(f)
                 .ok()
         };
-        (files.len() <= MOST)
+        let files = (files.len() <= MOST)
             .then(|| files.iter().map(open).collect::<Option<Vec<_>>>())
-            .flatten()
-    };
-    Task::future(open).then(|files| match files {
+            .flatten();
+        let _ = done.send(files);
+    });
+    Task::future(async move { opened.await.ok().flatten() }).then(|files| match files {
         Some(files) => cosmic::command::file_transfer_send(false, true, files).map(Result::ok),
         None => Task::done(None),
     })

@@ -82,6 +82,8 @@ impl<Message> Source<'_, Message> {
 struct Press {
     at: Option<Point>,
     moved: bool,
+    /// The drag has started. The toolkit may hand over more moves of the same press before the app has heard of it.
+    gone: bool,
 }
 
 fn on_the_pointer(title: String) -> Element<'static, ()> {
@@ -155,7 +157,14 @@ impl<Message: Clone + 'static> Widget<Message, cosmic::Theme, cosmic::Renderer>
         viewport: &Rectangle,
     ) {
         let press = tree.state.downcast_mut::<Press>();
-        let start = if self.at_once {
+        let released = matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+        );
+        // A press let go before the drag could start is a click.
+        let start = if press.gone || released {
+            false
+        } else if self.at_once {
             press.moved
         } else {
             matches!(event, Event::Mouse(mouse::Event::CursorMoved { position })
@@ -180,7 +189,10 @@ impl<Message: Clone + 'static> Widget<Message, cosmic::Theme, cosmic::Renderer>
             viewport,
         );
         if let Some((load, window)) = load.zip(self.window) {
-            *press = Press::default();
+            *press = Press {
+                gone: true,
+                ..Press::default()
+            };
             if let Some(message) = self.on_start.clone() {
                 shell.publish(message);
             }
@@ -202,7 +214,7 @@ impl<Message: Clone + 'static> Widget<Message, cosmic::Theme, cosmic::Renderer>
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
                 *press = Press {
                     at: cursor.position_over(layout.bounds()),
-                    moved: false,
+                    ..Press::default()
                 };
             }
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {

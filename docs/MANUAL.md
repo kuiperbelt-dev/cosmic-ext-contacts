@@ -169,7 +169,7 @@ are refused. **Stop** ends a long import; contacts already added stay.
 
 - **File > Export…** (Ctrl+Shift+E) saves the selected contact as a `.vcf` file.
 - **Drag** a contact from the list into another app to give it the card as a `.vcf` file, or the name, phones and
-  emails as text.
+  emails as text. The card has everything you saved, notes and picture too.
 - **Edit > Copy** (Ctrl+C) copies the selected contact. Apps that know vCards get the whole card. Everywhere else you
   get text: name, job, company, phones, emails, address and website, without your notes.
 

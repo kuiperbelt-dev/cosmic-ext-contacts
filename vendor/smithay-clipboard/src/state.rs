@@ -268,10 +268,14 @@ impl<T: 'static + Clone> State<T> {
     }
 
     fn send_request(&mut self, ty: Target, write_pipe: WritePipe, mime: String) {
-        let Some(mime_type) = MimeType::find_allowed(&[mime], match ty {
+        let offered = match ty {
             Target::Clipboard => &self.data_selection_mime_types,
             Target::Primary => &self.primary_selection_mime_types,
-        }) else {
+        };
+        // A toolkit may ask in another case than was offered: GTK turns names into lower case.
+        let Some(mime_type) =
+            offered.iter().find(|m| m.as_ref().eq_ignore_ascii_case(&mime)).cloned()
+        else {
             return;
         };
 

@@ -23,6 +23,15 @@ Change, `src/dnd/state.rs`, `load_dnd`: a `text/uri-list` with no `file:` line i
 the target's list that was offered is read before the offer is finished; with none, the addresses are handed over. A
 browser puts a picture's web address in that list and the picture itself under another type.
 
+Change, `src/mime.rs`, `src/dnd/state.rs`: a drop target that lists `!type` is passed over for a drag that offers
+`type`. An app gives things out that should not land in it again.
+
+Change, `src/dnd/state.rs`, `src/state.rs`, sending: a type is found without regard to capitals. GTK turns the names it
+is offered into lower case and asks for them so, and a file's name stands in its type.
+
+Change, `src/mime.rs`: `;*` passes over a named `.vcf` or `.ics` where the same drag offers `text/vcard` or
+`text/calendar`. A target that takes files and text, and no cards, then gets the text.
+
 This folder is kept once, in `cosmic-ext-parts/smithay-clipboard`. `tools/copy-to.sh --crate smithay-clipboard APP` lays
 it into an app as `vendor/smithay-clipboard`.
 

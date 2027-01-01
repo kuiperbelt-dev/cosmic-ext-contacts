@@ -4,6 +4,8 @@
 
 - A picture can be dragged from a web browser or the file manager onto the picture in the form.
 - The place that takes a drop is marked while you drag.
+- Drag a contact from the list into another app to give it the card, or the name, phone numbers and email
+  addresses as text.
 
 ## 0.2.4 (2026-12-30)
 

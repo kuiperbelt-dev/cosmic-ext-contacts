@@ -1,6 +1,6 @@
 //! Interface parts shared by a family of COSMIC apps.
 //!
-//! [`device_art`] draws printers and scanners. [`transfer`] takes what is dragged in from another program. [`reveal`] shows a file in the file manager, and [`files_menu`] puts an
+//! [`device_art`] draws printers and scanners. [`transfer`] takes what is dragged in from another program and gives what is dragged out. [`reveal`] shows a file in the file manager, and [`files_menu`] puts an
 //! app's entry into its right-click menu.
 //! [`motion`] has the small motions.
 //!

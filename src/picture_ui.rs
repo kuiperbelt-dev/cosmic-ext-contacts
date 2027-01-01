@@ -76,7 +76,8 @@ pub fn editor<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
     let takes = if app.top_layer().is_dialog() {
         Wants::new()
     } else {
-        Wants::new().files().pictures()
+        // A person dragged out of the list is no picture.
+        Wants::new().files().pictures().not("text/vcard")
     };
     transfer::area(control, takes, |what| msg(Msg::Dropped(what)))
 }

@@ -3,9 +3,10 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use contacts_core::{Contact, Kind};
+use contacts_core::{Contact, ContactId, Kind};
 use cosmic::app::Task;
 use cosmic::widget::toaster::Toast;
+use cosmic_ext_parts::transfer::Load;
 
 use crate::actions;
 use crate::app::{App, Message};
@@ -13,7 +14,8 @@ use crate::card::ActionKind;
 use crate::edit_app::MenuId;
 use crate::fl;
 use crate::layout::Pane;
-use crate::share::{ContactClip, card_text, file_name, write_whole};
+use crate::names;
+use crate::share::{card_text, contact_load, file_name, write_whole};
 
 #[derive(Clone, Debug)]
 pub enum ShareMsg {
@@ -30,6 +32,21 @@ impl App {
             card_text(e.card(), &crate::edit_app::read_link),
             e.contact().display_name.clone(),
         ))
+    }
+
+    /// What a person dragged out of the list takes along. The text is the name, then each phone number and email
+    /// address on a line of its own.
+    pub(crate) fn drag_load(&self, id: &ContactId) -> Option<Load> {
+        let e = self.state.directory().get(id)?;
+        let c = e.contact();
+        let name = names::display_name(c, self.state.config.name_order);
+        let text = std::iter::once(name.as_str())
+            .chain(c.phones.iter().map(|p| p.value.as_str()))
+            .chain(c.emails.iter().map(|m| m.value.as_str()))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let card = card_text(e.card(), &crate::edit_app::read_link);
+        Some(contact_load(&name, card, text))
     }
 
     /// Writes to the selected contact. With several addresses and none preferred, the card asks which.
@@ -61,10 +78,7 @@ impl App {
         let (Some((card, name)), Some(view)) = (self.share_subject(), self.card_view()) else {
             return Task::none();
         };
-        let clip = ContactClip {
-            card,
-            text: view.plain_text(),
-        };
+        let clip = contact_load(&name, card, view.plain_text());
         let toast = self.toast(fl!("share-copied", name = name), 2);
         Task::batch([cosmic::iced::clipboard::write_data(clip), toast])
     }

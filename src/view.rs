@@ -7,7 +7,7 @@ use cosmic::iced::{Alignment, Length};
 use cosmic::widget::menu::{Item, ItemHeight, ItemWidth};
 use cosmic::widget::{self, button, column, container, icon, mouse_area, row, text};
 use cosmic::{Element, theme};
-use cosmic_ext_parts::{empty, list_head, search, sidebar};
+use cosmic_ext_parts::{empty, list_head, search, sidebar, transfer};
 use eds::{Status, Unavailable};
 use eds_calendar::sign_in::Lists;
 
@@ -1053,6 +1053,9 @@ fn contact_row<'a>(app: &'a App, id: &ContactId, separator: bool) -> Element<'a,
         .selected(selected)
         .on_press(Message::Select(id.clone()));
     let button = widget::mouse_area(button).on_right_press(Message::Point(id.clone()));
+    let dragged = id.clone();
+    let window = app.main_window();
+    let button = transfer::source(button, window, move || app.drag_load(&dragged)).at_once();
     // The line under a row starts at the name, under the picture's right edge.
     let line: Element<'a, Message> = if separator {
         container(widget::space::vertical().height(SEPARATOR_H))

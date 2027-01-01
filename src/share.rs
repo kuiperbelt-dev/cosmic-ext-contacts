@@ -4,7 +4,7 @@
 //! bytes and folding. Line endings are CRLF, as RFC 6350 says.
 
 use contacts_core::{Card, PhotoReader, inline_picture_line};
-use cosmic::iced::clipboard::mime::AsMimeTypes;
+use cosmic_ext_parts::transfer::Load;
 use std::borrow::Cow;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -186,34 +186,14 @@ pub fn cards_text(cards: &[&Card], reader: &dyn PhotoReader) -> Vec<u8> {
     cards.iter().flat_map(|c| card_text(c, reader)).collect()
 }
 
-/// A copied contact: the card for applications that ask for a vCard, and readable text for all others.
-#[derive(Clone)]
-pub struct ContactClip {
-    pub card: Vec<u8>,
-    pub text: String,
-}
-
-const CARD_TYPES: [&str; 2] = ["text/vcard", "text/x-vcard"];
-const TEXT_TYPES: [&str; 3] = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"];
-
-impl AsMimeTypes for ContactClip {
-    fn available(&self) -> Cow<'static, [String]> {
-        CARD_TYPES
-            .iter()
-            .chain(&TEXT_TYPES)
-            .map(|s| s.to_string())
-            .collect()
-    }
-
-    fn as_bytes(&self, mime_type: &str) -> Option<Cow<'static, [u8]>> {
-        if CARD_TYPES.contains(&mime_type) {
-            Some(Cow::Owned(self.card.clone()))
-        } else if TEXT_TYPES.contains(&mime_type) {
-            Some(Cow::Owned(self.text.clone().into_bytes()))
-        } else {
-            None
-        }
-    }
+/// A contact as another program gets it, from the clipboard or by a drag: the card for applications that ask for a
+/// vCard, the same as a file under the contact's name, and `text` for all others.
+pub fn contact_load(name: &str, card: Vec<u8>, text: String) -> Load {
+    Load::new(name)
+        .own("text/vcard", card.clone())
+        .own("text/x-vcard", card.clone())
+        .named(&file_name(&[name]), card)
+        .text(text)
 }
 
 /// The suggested file name: the card's name for one card, `Contacts.vcf` for several.

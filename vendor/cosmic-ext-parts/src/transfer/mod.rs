@@ -1,4 +1,7 @@
-//! What is dragged in from another program, as `docs/DRAG-AND-DROP.md` has it.
+//! What is dragged in from another program and out to one, as `docs/DRAG-AND-DROP.md` has it.
+//!
+//! Out: a [`Load`] holds one thing in every format it is offered in, and [`source`] goes around the content it is
+//! dragged out of. The same [`Load`] can go to the clipboard.
 //!
 //! [`area`] goes around the content that takes a drop. The app says what it wants in [`Wants`] and gets a [`Given`].
 //! While something it can take is over it, the area has an outline. A drop is only ever a copy.
@@ -17,7 +20,14 @@ use std::path::{Path, PathBuf};
 
 use cosmic::Element;
 
+mod load;
+mod source;
 mod widget;
+
+pub use load::Load;
+#[cfg(all(feature = "portal", target_os = "linux"))]
+pub use load::portal_key;
+pub use source::{Source, source};
 
 /// A file handed over with its name.
 const NAMED: &str = "application/octet-stream;*";
@@ -41,6 +51,7 @@ pub struct Wants {
     files: bool,
     pictures: bool,
     text: bool,
+    not: Vec<&'static str>,
 }
 
 impl Wants {
@@ -71,6 +82,13 @@ impl Wants {
         self
     }
 
+    /// A drag that offers `format` is not for this area: nothing is marked and nothing is taken. For what an app
+    /// gives itself, when it should not land in it again. Needs the app's copy of the patched clipboard library.
+    pub fn not(mut self, format: &'static str) -> Self {
+        self.not.push(format);
+        self
+    }
+
     /// The formats asked for, the most wanted first.
     fn formats(&self) -> Vec<Cow<'static, str>> {
         let mut formats = self.own.clone();
@@ -85,6 +103,11 @@ impl Wants {
         }
         if self.text {
             formats.push(TEXT.into());
+        }
+        // The clipboard library's copy reads a leading `!` as "not where this is offered". An area that asks for
+        // nothing else registers no place.
+        if !formats.is_empty() {
+            formats.extend(self.not.iter().map(|f| format!("!{f}").into()));
         }
         formats
     }

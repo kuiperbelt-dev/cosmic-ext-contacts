@@ -18,7 +18,7 @@ use sctk::reexports::client::protocol::wl_surface::WlSurface;
 use sctk::reexports::client::Proxy;
 use wayland_backend::client::ObjectId;
 
-use crate::mime::{AsMimeTypes, MimeType};
+use crate::mime::{refused, AsMimeTypes, MimeType};
 use crate::state::{set_non_blocking, State};
 use crate::IDLE_LIMIT;
 
@@ -133,7 +133,12 @@ where
                         })
                     });
 
+                    let not_for_it = dnd_state.as_ref().is_some_and(|dnd_state| {
+                        dnd_state.with_mime_types(|offered| refused(offered, &r.mime_types))
+                    });
+
                     (r.rectangle.contains(x, y)
+                        && !not_for_it
                         && (r.mime_types.is_empty() || mime.is_some())
                         && (r.actions.is_all()
                             || dnd_state
@@ -573,7 +578,10 @@ where
         let Some(content) = self.dnd_state.source_content.as_ref() else {
             return;
         };
-        let Some(mime_type) = MimeType::find_allowed(&[mime], &content.available()) else {
+        // A toolkit may ask in another case than was offered: GTK turns names into lower case.
+        let Some(mime_type) =
+            content.available().iter().find(|m| m.as_ref().eq_ignore_ascii_case(&mime)).cloned()
+        else {
             return;
         };
 

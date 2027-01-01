@@ -5,11 +5,10 @@ use std::time::Instant;
 
 use contacts_core::{ContactId, PhotoEdit};
 use cosmic::app::Task;
-use cosmic::iced::clipboard::dnd::DndAction;
 use cosmic::iced::{Alignment, Length};
 use cosmic::widget::{self, button, column, container, row, text};
 use cosmic::{Element, theme};
-use cosmic_ext_parts::dropped::{self, Dropped};
+use cosmic_ext_parts::transfer::{self, Given, Wants};
 
 use crate::app::{App, CARD_PHOTO, Message};
 use crate::edit_app::EditMsg;
@@ -73,13 +72,13 @@ pub fn editor<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
                     button::standard(fl!("edit-photo-remove")).on_press(msg(Msg::Remove))
                 })),
         );
-    // A picture can be let go here, from the file manager or a browser.
-    // Only ever a copy: a program told "move" may remove its original.
-    widget::dnd_destination(control, dropped::formats())
-        .action(DndAction::Copy)
-        .preferred_action(DndAction::Copy)
-        .on_finish(|mime, data, _, _, _| msg(Msg::Dropped(dropped::read(&mime, data))))
-        .into()
+    // A picture can be let go here, from the file manager or a browser. Not while a dialog is over the form.
+    let takes = if app.top_layer().is_dialog() {
+        Wants::new()
+    } else {
+        Wants::new().files().pictures()
+    };
+    transfer::area(control, takes, |what| msg(Msg::Dropped(what)))
 }
 
 /// The side of the picture in the crop dialog, and the dialog's width.
@@ -164,11 +163,9 @@ impl App {
             // A dialog over the form takes no drops.
             Msg::Dropped(_) if self.top_layer().is_dialog() => Task::none(),
             Msg::Dropped(what) => match what {
-                Some(Dropped::Files(paths)) => {
-                    self.picture_msg(Msg::Picked(paths.into_iter().next()))
-                }
-                Some(Dropped::File { bytes, .. }) => decoding(move || picture::decode(&bytes)),
-                Some(Dropped::Text(_)) | None => self.toast(fl!("edit-photo-unreadable"), 5),
+                Given::Files(paths) => self.picture_msg(Msg::Picked(paths.into_iter().next())),
+                Given::File { bytes, .. } => decoding(move || picture::decode(&bytes)),
+                _ => self.toast(fl!("edit-photo-unreadable"), 5),
             },
             Msg::Decoded(None) => self.toast(fl!("edit-photo-unreadable"), 5),
             Msg::Decoded(Some(img)) => {

@@ -15,5 +15,16 @@ owns the selection. On the window's thread it waits at most `TIME_LIMIT` in all.
 thread and gives up only after `IDLE_LIMIT` without a new byte. Upstream waits on the caller's thread with no limit, so
 an owner that never answers stops the app. Each load has its own reply channel.
 
+Change, `src/dnd/state.rs`, `load_dnd`: a dragged thing is read with the same idle limit (`IDLE_LIMIT`, by a timer of
+the event loop) and with a size limit of 100 MiB. A read that fails or is stopped still finishes the offer and sends the
+target its data event, with no bytes. Upstream waits for ever, grows without limit, and says nothing of a failed read.
+
+Change, `src/dnd/state.rs`, `load_dnd`: a `text/uri-list` with no `file:` line is not the end of a drop. The next type on
+the target's list that was offered is read before the offer is finished; with none, the addresses are handed over. A
+browser puts a picture's web address in that list and the picture itself under another type.
+
+This folder is kept once, in `cosmic-ext-parts/smithay-clipboard`. `tools/copy-to.sh --crate smithay-clipboard APP` lays
+it into an app as `vendor/smithay-clipboard`.
+
 Drop this folder and the `[patch]` entry in the root `Cargo.toml` when the pinned clipboard library can list or match
 types this way.

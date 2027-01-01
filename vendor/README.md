@@ -12,6 +12,7 @@ the last; its `--check` fails when they differ from the source.
 | `account-bar/` | the warning bar and mark for an online account that is not working | the same | GPL-3.0-or-later |
 | `fake-goa.py` | a stand-in Online Accounts for tests | the same | GPL-3.0-or-later |
 | `cosmic-ext-parts/` | menus, drawer, sidebar, search box and empty page; copied by that repository's `tools/copy-to.sh` | named in its `SOURCE` | GPL-3.0-or-later |
+| `smithay-clipboard/` | the toolkit's clipboard and drag library with a patch, see its `PATCH.md`; copied by that repository's `tools/copy-to.sh --crate smithay-clipboard` | named in its `SOURCE` | MIT |
 | `iced_graphics/` | libcosmic's renderer crate with one change, see its `PATCH.md` | not synced | MIT |
 
 The time zone table in `eds-calendar/src/winzones.rs` comes from Unicode CLDR (Unicode License v3).

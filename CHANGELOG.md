@@ -3,6 +3,7 @@
 ## 0.3.0 (not released yet)
 
 - A picture can be dragged from a web browser or the file manager onto the picture in the form.
+- The place that takes a drop is marked while you drag.
 
 ## 0.2.4 (2026-12-30)
 

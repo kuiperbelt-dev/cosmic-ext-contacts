@@ -18,9 +18,8 @@ Package: cosmic-ext-contacts
 Architecture: amd64 arm64
 Depends: ${misc:Depends}, ${shlibs:Depends}, evolution-data-server, gnome-online-accounts-gtk, libwayland-client0, libxkbcommon0
 Recommends: xdg-utils
-Description: Contacts app for the COSMIC(TM) desktop
- Contacts shows and edits the contacts kept by Evolution Data Server:
- Google, Nextcloud and other CardDAV accounts added in Online Accounts,
- and local address books. It adds, edits and deletes contacts, imports and
- exports vCard files, and opens a contact's email, phone, address and web
- links.
+Description: address book for the COSMIC(TM) desktop
+ Contacts shows and edits your Google, Nextcloud and other CardDAV contacts,
+ and contacts kept only on this computer. It adds, edits and deletes contacts,
+ imports and exports vCard files, and opens a contact's email, phone, address
+ and web links.

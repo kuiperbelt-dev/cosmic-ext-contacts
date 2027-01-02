@@ -2,7 +2,7 @@
 Type=Application
 Name=Contacts
 GenericName=Address book
-Comment=Look up and edit your contacts
+Comment=Address book for Google, Nextcloud and other CardDAV contacts
 Keywords=contacts;address book;people;phone;email;carddav;
 Exec=cosmic-ext-contacts
 Icon=dev.kuiperbelt.Contacts

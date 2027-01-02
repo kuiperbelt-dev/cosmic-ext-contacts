@@ -10,7 +10,7 @@ An address book for your Google, Nextcloud and other CardDAV contacts. Changes s
 
 The contacts are the same ones Evolution and GNOME Contacts show.
 
-When you edit a contact, you can drag a photo onto the picture from your web browser or file manager.
+When you edit a contact, you can drag a photo onto the picture from your web browser or file manager. You can also drag a contact from the list into another app.
 
 ## Install
 

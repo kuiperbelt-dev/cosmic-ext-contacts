@@ -6,6 +6,7 @@
 - The place that takes a drop is marked while you drag.
 - Drag a contact from the list into another app to give it the card, or the name, phone numbers and email
   addresses as text.
+- Saving a contact sends only its own picture to the account.
 
 ## 0.2.4 (2026-12-30)
 

@@ -1,6 +1,6 @@
 # Contacts changelog
 
-## 0.3.0 (not released yet)
+## 0.3.0 (2027-01-01)
 
 - A picture can be dragged from a web browser or the file manager onto the picture in the form.
 - The place that takes a drop is marked while you drag.

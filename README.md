@@ -1,33 +1,29 @@
-<img src="res/dev.kuiperbelt.Contacts.svg" alt="" width="96" align="right">
+<img src="https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-contacts/main/res/dev.kuiperbelt.Contacts.svg" alt="" width="96" align="right">
 
 # Contacts
 
 An address book for your Google, Nextcloud and other CardDAV contacts. Changes sync to your phone, or keep contacts only on this computer.
 
-[Manual](docs/MANUAL.md) · [kuiperbelt.dev/contacts](https://kuiperbelt.dev/contacts/) · [What's new](CHANGELOG.md)
+[Manual](https://github.com/kuiperbelt-dev/cosmic-ext-contacts/blob/main/docs/MANUAL.md) · [kuiperbelt.dev/contacts](https://kuiperbelt.dev/contacts/) · [What's new](https://github.com/kuiperbelt-dev/cosmic-ext-contacts/blob/main/CHANGELOG.md)
 
-![The contact list and a card](docs/images/list.png)
+![The contact list and a card](https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-contacts/main/docs/images/list.png)
 
 The contacts are the same ones Evolution and GNOME Contacts show.
 
 ## Install
 
-Add my package source once, and you get updates with the rest of your system:
+For Pop!_OS, Ubuntu 24.04 or newer, Debian 13, and Fedora 44 and 45, on 64-bit Intel and AMD processors. Contacts is made for COSMIC.
+
+On Pop!_OS, Ubuntu and Debian, add my package source once, and you get updates with the rest of your system:
 
 ```sh
-curl -LO https://apt.kuiperbelt.dev/kuiperbelt-archive.deb
+wget https://apt.kuiperbelt.dev/kuiperbelt-archive.deb
 sudo apt install ./kuiperbelt-archive.deb
 sudo apt update
 sudo apt install cosmic-ext-contacts
 ```
 
 After that all my apps are in COSMIC Store too.
-
-If you'd rather not add it, download the `.deb` from the [releases page](https://github.com/kuiperbelt-dev/cosmic-ext-contacts/releases), open a terminal in the folder it's in, and run:
-
-```sh
-sudo apt install ./cosmic-ext-contacts_*_amd64.deb
-```
 
 On Fedora:
 
@@ -37,7 +33,7 @@ sudo curl -Lo /etc/yum.repos.d/kuiperbelt.repo \
 sudo dnf install cosmic-ext-contacts
 ```
 
-It's for Pop!_OS, Ubuntu 24.04 or newer, Debian 13, and Fedora 44 and 45, on 64-bit Intel and AMD processors. Contacts is made for COSMIC.
+To install without the package source, download the `.deb` from the [releases page](https://github.com/kuiperbelt-dev/cosmic-ext-contacts/releases), open a terminal in that folder and run `sudo apt install ./cosmic-ext-contacts_*_amd64.deb`. The Fedora `.rpm` is on the same page.
 
 ## First steps
 
@@ -84,17 +80,15 @@ just build-release
 sudo just install
 ```
 
-`tools/build-deb.sh` makes the `.deb`. Run it on Ubuntu 24.04 with Rust installed; it gets the rest with `apt`.
-
 ## Feedback and contributing
 
 My apps don't phone home, so I only know what you tell me. What broke, what's missing, what gets on your nerves? [Send feedback](https://kuiperbelt.dev/feedback/) or open an [issue](https://github.com/kuiperbelt-dev/cosmic-ext-contacts/issues). Tell me if you like something, too.
 
-If you like to tinker, it's all here. Take Contacts apart, build your own version, send me a pull request. [docs/DESIGN.md](docs/DESIGN.md) explains how it works inside.
+If you like to tinker, it's all here. Take Contacts apart, build your own version, send me a pull request. [docs/DESIGN.md](https://github.com/kuiperbelt-dev/cosmic-ext-contacts/blob/main/docs/DESIGN.md) explains how it works inside.
 
 ## License
 
-[GPL-3.0-or-later](LICENSE). The package includes some GPL-3.0-only code from COSMIC, so the package as a whole is GPL-3.0. [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md) lists everything built into it.
+[GPL-3.0-or-later](https://github.com/kuiperbelt-dev/cosmic-ext-contacts/blob/main/LICENSE). The package includes some GPL-3.0-only code from COSMIC, so the package as a whole is GPL-3.0. [THIRD-PARTY-LICENSES.md](https://github.com/kuiperbelt-dev/cosmic-ext-contacts/blob/main/THIRD-PARTY-LICENSES.md) lists everything built into it.
 
 COSMIC is a trademark of System76, Inc. Contacts is an independent project and is not affiliated with or endorsed by System76.
 

@@ -97,7 +97,9 @@ not show are kept as they are.
 
 In the form, **Choose picture** (or **Change picture**) takes a PNG, JPEG, WebP or GIF file of up to 32 MiB. For a picture that is not square,
 move the slider to pick the part to keep. The picture is saved at no more than 720 pixels a side. **Remove picture** takes it
-off the card. You can also drag a picture onto it from a web browser or the file manager. That works with Brave and Firefox; Chrome, Chromium and Edge should do the same but have not been tried. A website may show a smaller copy than the original.
+off the card. You can also drag a picture onto it from
+a web browser or the file manager; the place that takes it is marked while you drag. A website may give a smaller copy
+than the original.
 
 ## Groups
 

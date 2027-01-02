@@ -6,7 +6,7 @@
   <project_license>GPL-3.0-or-later</project_license>
 
   <name>Contacts</name>
-  <summary>Your Google and other contacts, on your desktop</summary>
+  <summary>Address book for Google, Nextcloud and CardDAV</summary>
 
   <developer id="io.github.prestonbrown">
     <name>Preston Brown</name>
@@ -14,15 +14,19 @@
 
   <description>
     <p>
-      Shows and edits the contacts kept by Evolution Data Server: Google,
-      Nextcloud and other CardDAV accounts added in Online Accounts, and local
-      address books.
+      An address book for your Google, Nextcloud and other CardDAV contacts.
+      Changes sync to your phone, or keep contacts only on this computer.
+    </p>
+    <p>
+      It shows and edits the contacts kept by Evolution Data Server. Accounts
+      are added in Online Accounts.
     </p>
     <ul>
       <li>Lists every contact, by address book or group, and finds one as you type</li>
       <li>Adds, edits and deletes contacts, with pictures and groups, and can undo</li>
       <li>Keeps your edit when a save is refused or the contact changed elsewhere</li>
       <li>Imports vCard files, and copies or exports a contact as a vCard</li>
+      <li>Takes a picture dragged from a web browser or the file manager, and lets you drag a contact into other apps</li>
       <li>Opens an email, phone, message, map or web link from a card, and copies any field</li>
       <li>Follows changes made in other apps while it is open</li>
     </ul>
